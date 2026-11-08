@@ -5,15 +5,32 @@
 machine: Qwen3 8B by default. It works in short steps, so a small model can
 keep up:
 
-1. **Template:** choose a ready template, or none.
+1. **Template:** choose a ready template, or none. A decision model such as
+   tev1 can choose instead (`--router`).
 2. **Plan:** write the story as spoken lines.
 3. **Write:** write the cast as JSON.
 4. **Check:** run drawcast's own checkers, and send any problems back to the
    model until the cast passes.
-5. **Save:** write a `.yaml` file and print a `drawcast.app/#cast=` link that
-   plays the cast at once.
+5. **Save:** a folder for each cast (`v1.yaml`, `v2.yaml` … and `meta.json`),
+   and a `drawcast.app/#cast=` link that plays the cast at once.
+
+There are two pipelines (`--pipeline`, or **Pipeline** in the lab):
+
+- **classic** (the default), the steps above: the model writes the whole cast as one JSON object.
+- **harness**: the model never writes the cast. It answers small questions, each under a JSON schema that
+  only allows valid answers, and Python builds the cast. See [The harness](#the-harness).
+
+Every cast also gets the **quality checks** (`quality.py`): what drawcast's checkers let through. See
+[Quality checks](#quality-checks).
+
+The **lab** (`lab/lab.py`) is a small page on top of the same steps: make,
+revise, edit, rate and list casts and courses. It is in the drawcast repo
+(`scripts/ollama/lab/`), not in the skill zip. See [The lab](#the-lab) below.
 
 ## Set-up on another machine (the System76)
+
+On a Mac (the Mac mini), follow [SETUP-MAC.md](SETUP-MAC.md): Homebrew, the two repos, Ollama and its
+models, tev1, Claude Code, and running the lab headless.
 
 You need Python 3.9+ with PyYAML (`pip install pyyaml`). Node is optional: if
 it is there, the stricter Node checker runs as well.
@@ -27,34 +44,344 @@ python3 drawcast/ollama/ollama_cast.py "Why does compound interest snowball?"
 ```
 
 In the drawcast repo, run `npm run build:skill` first. The script then finds
-`dist-skill/drawcast` by itself. Anywhere else, pass `--skill <folder>` or set
-`DRAWCAST_SKILL`.
+`dist-skill/drawcast` by itself. Without Node, a `drawcast-skill` checkout
+beside the repo works too (`~/code/drawcast-skill`). Anywhere else, pass
+`--skill <folder>` or set `DRAWCAST_SKILL`.
 
 ## Use
 
 ```
-python3 drawcast/ollama/ollama_cast.py "Why does compound interest snowball?"
-python3 drawcast/ollama/ollama_cast.py "How a price ceiling causes shortages" --template supply_demand
-python3 drawcast/ollama/ollama_cast.py "…" --fixer qwen2.5-coder:7b     # the coder model does the repair rounds
-python3 drawcast/ollama/ollama_cast.py "…" --model qwen2.5-coder:7b --open
+python3 ollama_cast.py "Why does compound interest snowball?"
+python3 ollama_cast.py "How a price ceiling causes shortages" --template supply_demand
+python3 ollama_cast.py "…" --fixer qwen2.5-coder:7b     # the coder model does the repair rounds
+python3 ollama_cast.py "…" --router tev1:4b             # tev1 chooses the template when it is sure
+python3 ollama_cast.py "…" --model qwen2.5-coder:7b --open
 ```
+
+Each cast is saved as a folder under `--out` (default: here):
+
+```
+compound-interest-growth/
+  v1.yaml      the cast, exactly as the player reads it
+  meta.json    the request, the plan, the instructions, the models, timings, the checker's report, ratings
+```
+
+A cast saved as a single `.yaml` file by an older version becomes a folder
+the first time the lab lists it.
 
 Useful options:
 
 - `--ctx 16384`: the context window. Ollama's own default is much smaller and
   cuts long prompts without telling you, so the script always sets it. The
-  script warns you if a prompt fills the window.
+  script warns you if a prompt fills the window. The default is 16384 for
+  classic and 12288 for the harness: on the 8 GB RTX 2070, 12k is the most
+  that keeps qwen3:8b wholly on the GPU (16k spills about 1 GB to the CPU).
+- `--pipeline harness`: small steps, Python builds the cast (below).
 - `--full`: adds the full storyline and rule card, about 10k tokens more. Use
   it with `--ctx 32768`.
 - `--tries 4`: how many repair rounds.
 - `--lines "8 to 12"`: how many spoken lines to plan.
+- `--profile NAME`, `--doctor`: settings per machine. See [Profiles](#profiles-settings-per-machine).
+- `--local-only`, `--max-cost DOLLARS`: Claude off, or capped. See [Mixed models](#mixed-models-claude-for-some-steps).
+- `--pages plan|N`: pages in a drawcast (default `plan`: planned first, 1 to 4). See [Pages](#pages).
 - `--no-plan`: skip the planning step.
+- `--planner` / `--fixer`: another model for the plan (and course outlines) /
+  for the repair rounds.
+- `--router tev1:4b`: a decision model (Ollama's `/v1/systemone`) chooses the
+  template from all of them. If it's sure (confidence ≥ 0.6) its choice is
+  taken; otherwise the writing model chooses among its top 3 (and is told when
+  tev1 also ranked "no template" high, so freehand stays a real option). Its answer is
+  saved in `meta.json`, so you can see whether its confidence means it's right.
 - `--think on`: turn on Qwen3's thinking. It is off by default, because it
   makes Qwen3 much slower.
 - `--host`: where Ollama runs (or set `OLLAMA_HOST`), for example to run the
   script on a laptop against the GPU machine:
   `--host http://system76.local:11434`. On the GPU machine, Ollama must then
   listen on the network: `OLLAMA_HOST=0.0.0.0 ollama serve`.
+
+## Profiles: settings per machine
+
+What suits one computer does not suit another: the RTX 2070 keeps qwen3:8b on its GPU only up to a 12k
+context; the Mac mini has more memory for a longer context or a larger model, but slower. A profile holds those
+settings, so each machine runs with its own without flags:
+
+```
+python3 ollama_cast.py --doctor          # this computer, its profile, Ollama's models, Claude, Node, the skill
+python3 ollama_cast.py "…"               # the profile for this computer is used by itself
+python3 ollama_cast.py "…" --profile macmini --pages 2   # another profile; a flag given still wins
+```
+
+`profiles.yaml` (here, in the repo) holds the shared starting values: **machines** (the Ollama host, the context,
+the timeout, the lab's jobs at once, the casts folder, and the computer names that are this machine),
+**strategies** (how much scaffolding: pipeline, examples, judge, pages, any setting) and **profiles** (a machine,
+a strategy and the models: `model`, `planner`, `fixer`, `judge_model`, `router`, and any setting).
+`~/.config/drawcast/local.yaml` (or `DRAWCAST_CONFIG`) is this machine's own, in the same shape, laid over the
+shared file key by key. The profile is `--profile`, else `DRAWCAST_PROFILE`, else the one whose machine lists
+this computer's name (`hosts`, matched loosely: "mac-mini" matches "Hanss-Mac-mini.local"). Settings apply in
+this order: the built-in defaults, the profile (machine, strategy, its own), the environment (`DRAWCAST_MODEL`,
+`OLLAMA_HOST`), the flags. The lab takes `--profile` too; its page starts from the profile's settings.
+
+Also:
+- **What a model can do is asked of Ollama** (`/api/show`): a model that can think is asked not to, unless a
+  step wants it (a model whose thinking is a level, gpt-oss, gets "low"). No more model names in the code.
+- **A model that does not fit** (part of it outside the GPU) gets a warning on its first call.
+- **Each version records where it was made** (`env` in `meta.json`): the profile, the computer, Ollama's
+  version, the context, and which build of each local model ran.
+- The skill zip carries `profiles.py` but not `profiles.yaml` (this repo's machines): there, only
+  `~/.config/drawcast/local.yaml` is read.
+
+## Mixed models: Claude for some steps
+
+Any model setting may name a Claude model instead of a local one; its calls then go to Anthropic's API, and the
+rest stays local. Where it helps most: the planner (the course outline, the page plan, and the harness's
+spine and numbers, where a small model is weakest) and the judge. The figure, beats and polish steps are many
+small calls under a schema, which the local model does well, for free.
+
+```
+pip install anthropic                     # only needed for Claude; local runs need no more than before
+export ANTHROPIC_API_KEY=…                # or ANTHROPIC_API_KEY=… in the drawcast repo's .env (git-ignored)
+python3 ollama_cast.py "…" --planner claude-opus-5-5 --judge-model claude-opus-5-5   # local model writes
+python3 ollama_cast.py "…" --model claude-opus-5-5                                    # Claude for every step
+```
+
+Cheaper choices are `claude-sonnet-5-5` and `claude-haiku-5-5`; the lab offers every one in its model menus
+(under "Claude (paid)") once the package and a key are there.
+
+- **Cost:** each call's tokens and dollars are in `calls`, each version's total in `cost` (`meta.json`), the lab
+  (Model calls) and the batch table. Prices: `CLAUDE_PRICES` in `ollama_cast.py`, Anthropic's list prices as of
+  2026-10; check them.
+- **A cap:** `--max-cost` (default $1.00 a cast; -1: none). Past it, the rest of the cast runs locally.
+- **Local only:** `--local-only` (or the lab's checkbox) runs every Claude role on the local model. Without the
+  package or a key, the same happens with a warning. Either way the version records why (`claude_off`), and the
+  call log shows which model really ran.
+- **How a call is made:** the official `anthropic` package. The JSON schema a step asks for is sent as
+  structured output (objects closed, constraints Claude does not take left out; a schema with a free-form map
+  asks for plain JSON instead). Current Claude models take no `temperature`, and thinking cannot be switched off
+  on all of them, so a call asks for low effort, and high effort where the lab would let a local model think
+  (the judge's second opinion). Opus, Sonnet 5.5 and Fable calls carry the server-side refusal fallback
+  (`fallbacks: "default"`): a declined request is run again on another model instead of stopping.
+
+The test: `topics.txt` three ways, tagged (local only; Claude plans and judges, local writes; Claude only),
+rated in the lab, with time and cost in RESULTS.md.
+
+## Pages
+
+A drawcast can have several pages, each a figure of its own, played in order. As in the app, the pages are
+planned first: one short call splits the request into 1 to 4 pages (the fewest that teach it well; one is a
+real answer), and the pages follow that plan. `#parts=N` written in the request (or `--pages N`, or **Pages**
+in the lab) fixes the count instead; `--pages 1` makes one figure without the planning call.
+
+Each page is then made as a cast of its own with the app's instructions for a part (`buildPartRequest` in
+`src/llm/outline.ts`): page 1 says what the whole drawcast will explain, a later page bridges from the one
+before, the last gives the synthesis; each page also hears what the pages before it explained.
+
+A drawcast of several pages is saved as one file per version, the app's YAML playlist (a `playlist:` header,
+then one document per page), with one link that plays it all. `meta.json` keeps the page plan (`outline`) and
+each page's own result (`pages`: plan, template, findings, link). Checker and quality findings are named by
+page. In the lab, the version shows one page at a time; **Revise**, **Repair**, **Edit** and **Frames** act on
+that page and make a new version of the whole drawcast, and **Rewrite** plans all the pages again.
+
+In a course, each lecture is planned the same way; a lecture's own `#parts=N` (written in what it covers)
+becomes its tag in `course.md`.
+
+## Courses
+
+A course is several drawcasts from one outline, saved as the app's own course folder: the app can import
+it, and the publishing scripts (`publish-r2-course.ts`, `cast.mjs push`) take it as it is.
+
+```
+python3 ollama_cast.py --course "An introduction to inflation" --lectures 5 --out ~/code/casts
+# prints the outline and the folder (course.md is written at once); edit the outline in the lab, then:
+python3 ollama_cast.py --course-run ~/code/casts/an-introduction-to-inflation
+```
+
+```
+an-introduction-to-inflation/
+  course.md                  the app's course document (src/course/document.ts)
+  01-what-is-inflation.cast  each built lecture: the version the course uses
+  .lab/course.json           the lab's outline (the source of course.md), its history, settings, status
+  .lab/01-what-is-inflation/ the lecture's cast folder: v1.yaml, v2.yaml … and meta.json
+  .lab/links.md              the course as a list of play links
+```
+
+Each lecture gets the course goal, the list of lecture titles, and the one-line insight of every lecture
+before it, so it builds on them rather than repeating them. A stopped or failed run resumes where it left
+off; lectures that are done are not made again.
+
+`course.md` and the lecture files are made by the app's own code (`node scripts/cast.mjs course-build`),
+never by Python: the outline becomes the course document, and each lecture's version in use (the latest,
+or one chosen in the lab) becomes its drawcast, marked done. A cast the app refuses is not built, and the
+lecture is marked failed with the reason. This needs Node and the repo (`npm install`); without them the
+lab's data in `.lab/` is kept and `course.md` is written the next time it can be. Edit the outline in the
+lab, not `course.md`: it is written anew from the outline.
+
+A lecture has no `#parts` tag unless its outline asks for one: how many pages it has is left to its plan,
+as in the app (see [Pages](#pages)).
+
+## The harness
+
+`--pipeline harness` (`harness.py`). Python holds the structure; the model fills small slots:
+
+1. **route**: the template, or none, as in classic (tev1 or the model, from a list). Then one quick
+   question (no thinking): does it show the topic's own mechanism? A misfit (an epidemic model for wages)
+   is chosen again among the others, told that none may fit; after two misfits the figure is freehand. The
+   general-purpose templates (curves on axes, charts, tables, timelines) are not asked: they fit whatever
+   can be shown their way, and the question judged them "not specific enough". A template you set is kept.
+2. **spine**: `title`, `question`, `example`, `insight`, one sentence each.
+   **scenario**: the example's quantities, inputs as numbers and the rest as formulas over earlier names
+   (`after_10 = start*(1+rate)^10`). Python computes them (`quantities.py`, a small safe evaluator), and
+   the spoken lines and the figure's texts write numbers as `{after_10}` placeholders that Python fills
+   (`$1,628.89`). A number typed into a line that is none of the quantities goes back to the beats step.
+3. **figure**: the template's `params`, under the template's own parameter schema (its `title` and custom
+   ids left out). Freehand: the `elements`, checked by the skill's checker. Python then lists the ids the
+   figure has, with what each is (`curve_0: "Simple interest"`). `generic_axes_diagram` draws x and y over
+   0–100 whatever the units, so Python maps the real numbers into that box (points, lines, the curve's
+   expression); the labels keep the real numbers. A non-linear curve that would look straight there (5% over
+10 years bends by 2 of the plot's 100) sends the scenario back once for numbers where the bend shows, and
+the recipe asks for the straight case as a second curve; `--audit` flags it too (`flat_curve`).
+4. **beats**: `{open, middle: [...], insight}`, each `{do: draw|highlight|point, ids, say}`. `ids` is an
+   enum of the figure's ids, so a beat cannot name something that does not exist, and the schema itself
+   demands an opening question and a closing insight. The middle follows the template's recipe.
+5. **assemble** (Python): the card first; a part's label drawn with it; a part highlighted before it is
+   drawn is drawn there, and one drawn twice is highlighted the second time.
+6. **check**: the checkers and the quality checks. A problem goes back to the step that made it (params →
+   figure, then beats again; the story → beats), and only that runs again.
+
+**Examples** (`examples.py`, `--examples N`, default 1; 0 turns them off): the figure and beats steps are
+shown a good cast made with the SAME template (freehand: a freehand one), as a shape to follow. The sources:
+the skill's example casts, and every cast rated 4 or 5 in the casts folder (`--examples-from`, default
+`--out`; the lab uses its own folder). Rate casts well and later ones with that template learn from them.
+A cast made for the same request is never its own example. A beat that copies seven words in a row from the
+example goes back to the beats step. Each version records the examples it was shown (`state.examples`).
+
+**The judge** (`judge.py`, `--judge-mode report|repair|off`, default report): meaning errors that no check
+sees, asked as narrow questions: does the template fit the topic; does each computed number's formula
+compute what it is meant to be; does each spoken line contain an error (a false statement, a direction or
+number that contradicts the numbers, a wrong unit); which drawn parts show something the story says does
+not happen. Each flag gets a second opinion with Qwen3 thinking on, and only upheld claims count. In repair
+mode the findings go back once to the earliest step they name (scenario, figure or beats); the repaired cast
+is kept only if it stays valid and the judge then finds fewer problems. The findings are saved per version
+(`meaning`) and shown in the lab under **Meaning**: read them as questions, not verdicts, because the judge
+errs too. It adds time: about 1 minute for an 8-line cast with nothing flagged, plus ~50 s for each flag's
+thinking second opinion; repair judges twice (see `RESULTS.md`). `off` skips it.
+
+`python3 ollama_cast.py --judge PATH…` runs the judge on saved casts (cast files or folders), e.g. to try a
+`--judge-model` against your ratings.
+
+**Layout** (`layout.py` and `layout_worker.mjs`; in the repo, with Node and `npm install`): the app's own
+checks, the same as `node scripts/cast.mjs check`, in a worker that loads the app's code once (~4 s) and then
+checks a cast in about a second. They see what Python cannot: text that overlaps other text or runs into the
+card heading or off the page, crowding, and template parts that draw nothing with the cast's params (the
+engine knows each template's geometry; `quality.py` only reads its id list, and where the two disagree the
+engine wins). In the harness:
+- the figure step offers the beats only the ids the template really draws with its params;
+- a market's price ceiling or floor that does not bind is moved until the shortage or surplus is drawn;
+- params whose parts no beat draws are left out (the player draws every undrawn part at the end, so an
+  unused `shade` or point would appear with no word said): a key goes when removing it takes away only
+  undrawn parts; an array loses items from its end only, so no drawn part is renamed;
+- after assembly, overlaps among the cast's own parts are tried at other label sides and places, and a move
+  is kept only when the check then finds fewer problems;
+- **polish**: two warnings a small call can fix are fixed in place, each kept only when the check then
+  finds fewer: long labels (the app wants a cue of one to three words) are shortened, and a line that opens
+  on something new with no bridge from the one before is rewritten to follow on (same facts, same numbers);
+- what is left is in the quality findings (`--audit`, the lab's Quality, the batch table), for classic casts too.
+
+Without Node (the skill zip) all of this is off and the rest runs as before. Set-up once:
+
+```
+nvm install 22                      # or any Node 22
+cd ~/code/drawcast && npm install
+npx playwright-core install chromium-headless-shell   # only for frames
+```
+
+**Frames** in the lab (**Show frames** on a version): the picture after every spoken line as PNG sheets, with
+the layout warnings per frame, measured in a headless browser (`cast.mjs frames`). The lab starts the dev
+server on port 5199 the first time (a few seconds) and keeps the sheets beside the version (`v2.frames/`).
+A quick way to see a whole cast without playing it.
+
+Python also fixes what a model gets wrong about a template's scales: `generic_axes_diagram` (both axes
+0–100) and `supply_demand` (a ceiling's, floor's or tax's level stays on the 0–100 price axis even when
+`units` gives real prices). A repair round that ends with the same problems as the last stops the repairs.
+
+**Recipes** (`recipes.md`): per template, what makes a good figure and a good order for the middle beats;
+`default` for templates without one, `freehand` for none. Edit it to steer the story, as `rules-small.md`
+steers the classic pipeline.
+
+What the harness does not catch: a number that is computed right but means the wrong thing (a wage that
+"rises" to less than it was), and a wrong template choice. See `RESULTS.md`.
+
+Each step's answer is saved with the version (`state` in `meta.json`). Revise and rewrite run every step
+again with all the instructions (revise keeps the template). Edit by hand and Repair are as in classic.
+
+## Quality checks
+
+`quality.py`: no model, no Node. The skill's checkers ask "will the player play it?"; these ask "does it
+draw what it says?". Errors: a command names an id that draws nothing (a template id that does not exist:
+template ids count from 0, so two curves are `curve_0` and `curve_1`; a part whose param is not set, like
+`title`); params the template's schema refuses. Warnings: a part highlighted before it is drawn or drawn
+twice, own elements never drawn, too few or too many spoken lines, long lines, signposting, repeats.
+
+Template ids are read from each template's id list; patterns (`node_<id>`) are matched loosely, and an
+index is checked only when its array is in the params (`curve_<i>` → `curves`). The casts in the skill's
+examples pass with no errors.
+
+```
+python3 ollama_cast.py --audit ~/code/casts          # every cast's latest version: a table, then the findings
+python3 ollama_cast.py --audit some-cast/v2.yaml
+```
+
+The lab shows them under **Quality**, the batch table counts them, and `result["quality"]` has them.
+
+## The test set
+
+`topics.txt` holds fixed requests. Run them all, tagged, and compare:
+
+```
+python3 ollama_cast.py --batch topics.txt --tag rules-v2 --out ~/code/casts
+```
+
+It prints a table (valid, repair rounds, seconds, template, quality errors and warnings). Compare the
+pipelines with `--pipeline harness --tag harness-…` against a classic run. Rate the casts
+in the lab (filter by the tag). Run it after a change to `rules-small.md`, a
+prompt or a model, and note the results in `RESULTS.md`.
+
+## The lab
+
+```
+python3 scripts/ollama/lab/lab.py          # then open http://127.0.0.1:8765
+python3 scripts/ollama/lab/lab.py --out ~/code/casts --port 8765
+```
+
+- **New cast:** a request, then generate, with live progress.
+- **New course:** a request and the number of lectures. The outline comes first;
+  edit it (rename, reword, reorder, add, remove) or revise it with an
+  instruction, then **Generate all**. The course shows its lectures with the
+  version each uses, and `course.md` as written; **Copy as list** copies the
+  play links as Markdown. On a lecture, **Use this version in the course**
+  chooses which version is built.
+- **Revise** a cast: changes the saved plan, then writes the cast again from it.
+- **Rewrite**: a new plan from the request and every instruction so far. The
+  old plan and cast are not sent.
+- **Edit** the YAML by hand: **Check** runs the checkers (no model), **Save
+  as new version**, and **Repair** lets the model fix what the checker finds.
+- **Versions:** every change is a new version; nothing is overwritten. Rate
+  each version 1–5, add a note, and say whether the template choice was right
+  (right, another template, or freehand would be better). That shows whether
+  tev1's threshold and the "none" option are set right.
+- **Models and settings:** model, planner, fixer, template chooser (tev1),
+  template, lines, repair rounds, context, thinking. The page remembers them.
+
+It runs one job at a time (the GPU runs one model at a time anyway); the rest
+wait in the queue, and a running job can be stopped at its next step. It
+listens on 127.0.0.1 only, and refuses calls from other sites' pages. Deleted
+casts go to `.trash/` in the casts folder.
+
+## Tests
+
+`python3 scripts/ollama/test_ollama_cast.py` tests the parts that need no model
+(storage, versions, courses, the outline merge, the small repairs, the lab's ids, the quality
+checks on template ids, the harness's ordering and schema), in
+under a second, with no Ollama running.
 
 ## What to expect
 

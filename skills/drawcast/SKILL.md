@@ -57,6 +57,8 @@ user can change them.
 - **Format:** curious adults of better-than-average ability with decent general knowledge, but no special knowledge of this topic. Others: `#column` book, text beside (written text in a column beside the figures, part by part (#column)); `#row` book, text under (written text in a row under the figures (#row)).
 - **Shape:** curious adults of better-than-average ability with decent general knowledge, but no special knowledge of this topic. Others: `#wide` 16:9 wide (room on both sides); `#vertical` 9:16 tall (for phones); `#shorts` short / reel (9:16, under 3 minutes); `#square` 1:1 square (square).
 - **Language:** the language the request is written in (narration AND canvas words).
+  When it is not English, put `lang:` with its code (`nb` Norwegian, `de`, `fr`, …)
+  right under `title:`, or the voice reads it with an English accent.
 
 Set the spec's `level` field only for `basic` or `advanced`. Ask the user a
 question only when the topic itself is unclear — otherwise just make it.

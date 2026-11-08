@@ -1423,10 +1423,6 @@
         "type": "string"
        }
       },
-      "required": [
-       "a",
-       "b"
-      ],
       "additionalProperties": false,
       "description": "dialogue: the speakers — ids of elements you drew (icon, person, token), {\"a\": \"tom\", \"b\": \"masha\"}; c: a third (male)."
      },
@@ -1497,7 +1493,7 @@
      "gloss_size": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "glossed: the written glosses' size (default 0.6 × font_size)."
+      "description": "glossed: the written glosses' size (default 0.6 × font_size). A \"\\n\" in its text starts a line (a verse): <id>_l_1 … each line."
      },
      "read_first": {
       "type": "boolean",
@@ -1543,7 +1539,7 @@
         }
        }
       ],
-      "description": "stress new: true — its words are new and keep their marks; a list — just those words do (wherever they are shown)."
+      "description": "stress new: true — its words are new and keep their marks; a list — just those words do (wherever they are shown; a phrase only where its words stand together)."
      },
      "reading": {
       "enum": [
@@ -1725,6 +1721,37 @@
      "row_headers": {
       "type": "boolean",
       "description": "table: the first column is row headers, smaller and softer (default: when columns starts with \"\")."
+     },
+     "colors_columns": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "minItems": 1,
+      "description": "table: the columns colors colours, from 1 (row headers too); default all but row headers."
+     },
+     "head_size": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "table: the header row's size (default 0.8 × font_size)."
+     },
+     "head_color": {
+      "type": "string",
+      "description": "table: the header row's ink (default grey)."
+     },
+     "italic": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "glossed: words written in italics."
+     },
+     "font": {
+      "enum": [
+       "typed"
+      ],
+      "description": "text, glossed: typed — a typewriter face (a letter, a document), not the hand."
      },
      "walk": {
       "anyOf": [
@@ -2066,6 +2093,11 @@
          },
          "name": {
           "type": "string"
+         },
+         "font_size": {
+          "type": "number",
+          "minimum": 14,
+          "maximum": 48
          }
         },
         "required": [
@@ -2074,7 +2106,7 @@
         "additionalProperties": false
        }
       ],
-      "description": "icon: on a call — a laptop screen or a phone around it, {\"kind\": \"phone\", \"name\": \"Па́па\"} names it underneath."
+      "description": "icon: on a call — a laptop screen or a phone around it, {\"kind\": \"phone\", \"name\": \"Па́па\"} names it underneath (font_size: its size, 22)."
      },
      "mouth": {
       "type": "array",
@@ -2463,7 +2495,7 @@
        "row",
        "columns"
       ],
-      "description": "image: \"screen\" keeps colour and resolution — screenshots, diagrams, paintings you point into. cards: paper (default), flat or outline (plain boxes). pinboard: row (default) or columns."
+      "description": "image: \"screen\" keeps colour and resolution — screenshots, diagrams, paintings you point into. cards: paper (default), flat or outline (plain boxes). pinboard: row (default) or columns. glossed: paper, on a sheet (<id>_paper)."
      },
      "view": {
       "type": "array",
@@ -3237,7 +3269,7 @@
      },
      "deck": {
       "type": "boolean",
-      "description": "cards (sort): a DECK — one large card at a time in the middle; the viewer taps a box (or presses 1, 2, …), the card flies there and the next comes, with a ✓ or ✗ for each. Up to 30 items: for many quick calls."
+      "description": "cards (sort): a DECK — one large card at a time in the middle; the viewer taps a box (or presses 1, 2, …), the card flies there and the next comes, with a ✓ or ✗ for each. Up to 30 items: for many quick calls, or phrases (the cards widen for them)."
      },
      "check": {
       "type": "string",
@@ -3710,6 +3742,10 @@
        "opacity": {
         "type": "number"
        },
+       "italic": {
+        "type": "boolean",
+        "description": "text: letters slanted."
+       },
        "fill_style": {
         "type": "string",
         "enum": [
@@ -3832,6 +3868,12 @@
      "parallel": {
       "type": "boolean",
       "description": "With draw/erase: animate the listed elements simultaneously."
+     },
+     "stagger": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 2,
+      "description": "With draw: seconds from one listed element's start to the next's; they overlap."
      },
      "turn": {
       "type": "string",
@@ -4634,6 +4676,32 @@
         ],
         "description": "A missing accent (manana for mañana) is forgiven, the spelling shown; strict marks it wrong."
        },
+       "contains": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "array",
+           "minItems": 1,
+           "items": {
+            "type": "string"
+           }
+          }
+         ]
+        },
+        "description": "Typed: also right when the reply holds each entry (a list: one of them): [\"во-пе́рвых\", [\"осозна́л\", \"осозна́ла\"]]."
+       },
+       "punctuation": {
+        "type": "string",
+        "enum": [
+         "strict"
+        ],
+        "description": "Typed: the answer's marks (— : , « ») must be typed; by default they may be left out."
+       },
        "script": {
         "type": "string",
         "enum": [
@@ -4687,6 +4755,35 @@
          }
         },
         "description": "Typed: a line per known wrong answer, instead of wrong: [{\"answers\": [\"в вывод\"], \"line\": \"…\"}]."
+       },
+       "nearly": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "answers",
+          "line"
+         ],
+         "properties": {
+          "answers": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           ]
+          },
+          "line": {
+           "type": "string"
+          }
+         }
+        },
+        "description": "Typed: nearly right answers, counted right, each said with its line instead of right: [{\"answers\": [...], \"line\": \"Почти́: …\"}]."
        },
        "reveal": {
         "allOf": [

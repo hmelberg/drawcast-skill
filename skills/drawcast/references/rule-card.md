@@ -296,7 +296,7 @@ Ask:
   a group) → `choose: ["door1", "door2"]` (+ `answer` to judge, or
   `judge: false`; `{id, goto}` + `then` to branch), not decide cards. A
   sort with many items → `deck: true` (up to 30; card text a word or
-  two). A yes/no grouping → `select: "Mammals"` + items `{text, in: true}`.
+  two — or phrases to sort by kind, the cards widen; `width` 900). A yes/no grouping → `select: "Mammals"` + items `{text, in: true}`.
   `stage: "own"` when the question's cards or options sit over other ink.
 - Guess extras: `predict: true` before an `animate` (it plays from the
   guess); `reveal: false` + later `revise: "<store>"` = guess, evidence,
@@ -348,7 +348,8 @@ Ask:
   shoppers, animals) — are `icon` elements with `icon_look: picture` (size
   about 60–90), moved and highlighted like any element, not circles with a
   label. `flip: true` turns one to face the way it goes (most pictures face
-  left: a runner or car heading right needs it). Two groups (two teams): a
+  left: a runner or car heading right needs it — but twemoji's walkers
+  🚶 face right already, so flip turns them left). Two groups (two teams): a
   small coloured `ellipse` under each picture, moved with it. Plain dots
   stay for abstract points (a data point, an equilibrium).
 - **A setting when the idea happens somewhere real** (a pitch, a road, a
