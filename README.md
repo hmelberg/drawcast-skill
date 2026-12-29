@@ -45,14 +45,14 @@ run, it hands you the drawcast's text: paste it at [drawcast.app/#paste](https:/
 
 ## The links it gives
 
-- `drawcast.app/#cast=…`: the drawcast inside the link. Nothing is stored; a long one can be cut by
-  chat apps. (`scripts/make_link.py` or `.mjs`)
+- `drawcast.app/#cast=…`: the drawcast inside the link. Nothing is stored. It is too long for an AI to
+  write out without a slip, so you get it on a small page, `drawcast.html`, with a play button. (`scripts/make_link.py` or `.mjs`)
 - `drawcast.app/#tmp=…`: a short link, the text kept on drawcast's server for a while: minutes to
   a day, no promise. No account. (`scripts/save_tmp.mjs`)
 - `drawcast.app/#gh=…`: saved in a public GitHub repository of yours, with the GitHub CLI
   (`gh`) signed in. It lasts. (`scripts/save_github.mjs`)
 
-Before giving a link, the skill checks the drawcast with `scripts/check_cast.mjs` — drawcast's own
+Before giving you a drawcast, the skill checks the drawcast with `scripts/check_cast.mjs` — drawcast's own
 validator, bundled — and fixes what it reports. The scripts need Node 18 or later (or Python 3 for
 `make_link.py`). The claude.ai sandbox may not
 reach drawcast's server or GitHub: there the `#cast=` link is the one that always works.

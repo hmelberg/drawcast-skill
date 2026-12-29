@@ -1,7 +1,7 @@
 # The drawcast GPT (ChatGPT)
 
 A custom GPT made from the same skill. ChatGPT runs Python but not Node and has no internet, so
-the GPT checks drawcasts with `check_cast.py` and makes `#cast=` links with `make_link.py`.
+the GPT checks drawcasts with `check_cast.py` and makes the page that plays them with `make_link.py`.
 
 1. In ChatGPT: Explore GPTs → Create → Configure.
 2. **Name:** Drawcast. **Description:** Narrated, hand-drawn teaching figures — ask for any topic and get a link that plays it.

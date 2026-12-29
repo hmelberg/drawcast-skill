@@ -4,6 +4,7 @@
 
     python3 make_link.py cast.yaml
     python3 make_link.py < cast.yaml
+    python3 make_link.py --page drawcast.html cast.yaml   (a page with the link on a button; the link is not printed)
     python3 make_link.py --base http://localhost:5199/ cast.yaml   (another player)
 
 The link is https://www.drawcast.app/#cast=<data>: <data> is the UTF-8 text of the
@@ -12,6 +13,7 @@ base64url without padding. Standard library only. make_link.mjs (Node) prints
 the same link for the same file.
 """
 import base64
+import html
 import re
 import sys
 import zlib
@@ -26,6 +28,40 @@ def make_link(data: bytes, base: str = BASE) -> str:
     c = zlib.compressobj(9, zlib.DEFLATED, -15)
     raw = c.compress(data) + c.flush()
     return base + "#cast=" + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+# The page --page writes: the user clicks or copies the link there, so no one has to write it out.
+# make_link.mjs has the same.
+PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>@TITLE@</title>
+<style>
+body { font: 18px/1.5 system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1rem; text-align: center; color: #3d3833; background: #faf6ec; }
+h1 { font-size: 1.5rem; margin: 0; }
+a { padding: 0.7rem 1.4rem; border-radius: 999px; color: #fff; background: #b5482e; text-decoration: none; }
+label { font-size: 0.9rem; color: #6f685c; }
+input { display: block; width: min(24rem, 80vw); margin-top: 0.3rem; font: inherit; }
+</style>
+<h1>@TITLE@</h1>
+<a href="@LINK@" target="_blank" rel="noopener">▶ Play the drawcast</a>
+<label>Or copy its link:<input readonly value="@LINK@" onfocus="this.select()"></label>
+</html>
+"""
+
+
+def title_of(text: str) -> str:
+    """The drawcast's title: a YAML or JSON spec's `title:`, else a script's first heading."""
+    m = re.search(r'^(?:title|\s*"title")\s*:[ \t]*(.+?),?[ \t]*$', text, re.M) or re.search(r"^#[ \t]+(.+?)[ \t]*$", text, re.M)
+    t = m.group(1) if m else ""
+    if len(t) > 1 and t[0] == t[-1] and t[0] in "\"'":
+        t = t[1:-1].replace('\\"', '"') if t[0] == '"' else t[1:-1].replace("''", "'")
+    return t or "A drawcast"
+
+
+def page(link: str, title: str) -> str:
+    return PAGE.replace("@LINK@", html.escape(link)).replace("@TITLE@", html.escape(title))
 
 
 # A drawcast script's own words (the app's src/spec/script/lines.ts and detect.ts): its column-0 settings, and the
@@ -76,6 +112,13 @@ def main(argv):
         i = args.index("--base")
         base = args[i + 1]
         del args[i : i + 2]
+    out = None
+    if "--page" in args:
+        i = args.index("--page")
+        out = args[i + 1] if i + 1 < len(args) else ""
+        if not out.endswith(".html"):
+            sys.exit("make_link: --page takes the page's file name, such as drawcast.html")
+        del args[i : i + 2]
     if args and args[0] != "-":
         with open(args[0], "rb") as f:
             data = f.read()
@@ -84,10 +127,15 @@ def main(argv):
     if not data.strip():
         sys.exit("make_link: no YAML given (a file name, or the YAML on stdin)")
     link = make_link(data, base)
-    print(link)
+    if out:
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(page(link, title_of(data.decode("utf-8-sig"))))
+        print(f"wrote {out}: give the user this file; its button plays the drawcast")
+    else:
+        print(link)
     n = spoken_lines(data.decode("utf-8", "replace"))
     print(f"{n} spoken lines (the default brief is 14–20; a length the user asked for wins)", file=sys.stderr)
-    if len(link) > 16000:
+    if not out and len(link) > 16000:
         print(
             f"note: the link is {len(link)} characters; if the chat cuts it, give the YAML and https://www.drawcast.app/#paste instead",
             file=sys.stderr,

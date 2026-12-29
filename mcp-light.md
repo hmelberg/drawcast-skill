@@ -141,9 +141,10 @@ Call `show_drawcast` with the whole YAML. If it returns problems, nothing was
 shown: fix every one and call it again. When it passes, the drawcast plays in
 the conversation, with a button that opens it on drawcast.app. Then write
 **Spoken lines: N** and one line on what the figure shows — **not the link**.
-Only if the user asks for a link, or cannot see the drawcast playing, do as the
-result's note says: a command makes the link and opens it. Never write a
-`#cast=` link out yourself: one wrong character breaks it. Do not talk about these tools or this guide unless asked.
+If the user asks for a link, point to the button, **Open on drawcast.app**:
+Share there gives the link. If the user cannot see the drawcast playing, do as
+the result's note says. Never write a `#cast=` link out yourself: one wrong
+character breaks it. Do not talk about these tools or this guide unless asked.
 
 ## The templates
 

@@ -10,10 +10,11 @@ make the drawcast the user asks for, with these changes for the tools:
   it: if it lists problems, nothing is shown — fix every one and call it
   again. When it passes, the drawcast plays in the conversation, drawn while
   it is spoken, with a button that opens it on drawcast.app. Then write
-  "Spoken lines: N" and the one line the skill's step 6 asks for — **not the
-  link** (the skill's step 6 says to give it; here the panel has it). Only
-  if the user asks for a link, or cannot see the drawcast playing, do as the
-  result's note says: a command makes the link and opens it.
+  "Spoken lines: N" and the one line the skill's step 6 asks for — **no
+  link and no page** (the skill's step 6 makes a page; here the panel plays it).
+  If the user asks for a link, point to the panel's button, **Open on
+  drawcast.app**: Share there gives the link. If the user cannot see the
+  drawcast playing, do as the result's note says.
 - **No scripts.** The skill's `scripts/` (check_cast, make_link, save_tmp,
   save_github) are not here: `show_drawcast` checks and makes the link. Never
   write a link by hand, nor copy one out: one wrong character breaks it.
@@ -194,7 +195,7 @@ or your own elements) and a storyboard of `commands` (one verb each, with the
 spoken line on it). The player at drawcast.app lays everything out, draws it
 and speaks it; you never compute pixel geometry.
 
-You deliver a **link** that plays it: `https://www.drawcast.app/#cast=<data>`.
+You deliver a small **page**, `drawcast.html`, whose button plays it at drawcast.app.
 
 ## Which file to read when
 
@@ -378,26 +379,27 @@ each page as it will look while that line is spoken. Fix what fails:
 
 `references/look.md` has the full visual and teaching checklists.
 
-## 6. Give the link
+## 6. Give the drawcast
 
 With code execution (a Python or Node tool): save the YAML to a file, run the
-checker until it prints `OK` (step 5), then the bundled script — both print the
-same link:
+checker until it prints `OK` (step 5), then the bundled script:
 
 ```
-python3 scripts/make_link.py cast.yaml      # or: node scripts/make_link.mjs cast.yaml
+python3 scripts/make_link.py --page drawcast.html cast.yaml      # or: node scripts/make_link.mjs --page drawcast.html cast.yaml
 ```
 
-(The link is `https://www.drawcast.app/#cast=` + base64url, without `=` padding,
-of the raw DEFLATE — no zlib or gzip header — of the UTF-8 YAML; any language
-can make it.) **Never write a link by hand or guess one**: a single wrong
-character breaks it.
+It writes a page with a play button and the link to copy. **Give the user the
+file** (a download, an attachment); on the user's own computer, also open it in
+their browser and say where it is.
+
+**Never write a `#cast=` link out**, in a reply or a command: it is thousands of
+random characters, and one wrong one breaks it.
 
 Without code execution: give the YAML in one ```yaml block and tell the user
 to open **https://www.drawcast.app/#paste** and paste it there.
 
 When you deliver, write exactly these, in this order:
-- the link (or the YAML + paste link);
+- the file `drawcast.html` (or the YAML + paste link);
 - **Spoken lines: N (brief: 14–20)** — N as the script printed it; if it is
   outside the brief, go back to step 5.7 before you deliver;
 - one line on what the figure shows, and the brief's defaults you chose. Keep the YAML at hand — you
@@ -405,14 +407,14 @@ will need it for fixes.
 
 ### A short link for a while
 
-A long `#cast=` link can be cut by chat apps. `node scripts/save_tmp.mjs cast.yaml`
-prints a short `https://www.drawcast.app/#tmp=…` link instead, with no account:
+When the user wants a link to send, one short enough to write: `node scripts/save_tmp.mjs cast.yaml`
+prints a short `https://www.drawcast.app/#tmp=…` link, with no account:
 drawcast's server keeps the text for a while — minutes to a day, no promise —
 so say it is temporary. At most 100 KB, no recorded voice.
 
 ### Saving it on GitHub (when the user asks)
 
-The `#cast=` link carries the whole drawcast and stores nothing. When the user
+The page carries the whole drawcast in its link and stores nothing online. When the user
 asks to **save** or **publish** it, or wants a short link that lasts, and the
 GitHub CLI (`gh`) is signed in here, save it to a **public** repository of
 theirs:
@@ -434,7 +436,7 @@ to replace the old one.
 If the drawcast will not open, or opens with a **Problems** box, ask the user
 to press **Copy for your AI** in that box and paste the text back to you. Fix
 every problem it lists (usually a field the schema does not have, a missing
-id, or a template param), then give a new link. Fix causes, not symptoms: a
+id, or a template param), then make and give a new page. Fix causes, not symptoms: a
 crowded page wants fewer or shorter things, not nudged coordinates.
 
 ---

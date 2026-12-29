@@ -4,13 +4,14 @@
 //
 //   node make_link.mjs cast.yaml
 //   node make_link.mjs < cast.yaml
+//   node make_link.mjs --page drawcast.html cast.yaml   (a page with the link on a button; the link is not printed)
 //   node make_link.mjs --base http://localhost:5199/ cast.yaml   (another player)
 //
 // The link is https://www.drawcast.app/#cast=<data>: <data> is the UTF-8 text of
 // the YAML, compressed with raw DEFLATE (level 9, no zlib/gzip header) and
 // written as base64url without padding. Node's standard library only.
 // make_link.py prints the same link for the same file.
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deflateRawSync } from "node:zlib";
 
@@ -23,6 +24,40 @@ export function makeLink(data, base = BASE) {
   new TextDecoder("utf-8", { fatal: true }).decode(bytes); // fail loudly on text that is not UTF-8
   const raw = deflateRawSync(bytes, { level: 9 });
   return `${base}#cast=${raw.toString("base64url")}`;
+}
+
+// The page --page writes: the user clicks or copies the link there, so no one has to write it out.
+// make_link.py has the same.
+const PAGE = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>@TITLE@</title>
+<style>
+body { font: 18px/1.5 system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1rem; text-align: center; color: #3d3833; background: #faf6ec; }
+h1 { font-size: 1.5rem; margin: 0; }
+a { padding: 0.7rem 1.4rem; border-radius: 999px; color: #fff; background: #b5482e; text-decoration: none; }
+label { font-size: 0.9rem; color: #6f685c; }
+input { display: block; width: min(24rem, 80vw); margin-top: 0.3rem; font: inherit; }
+</style>
+<h1>@TITLE@</h1>
+<a href="@LINK@" target="_blank" rel="noopener">▶ Play the drawcast</a>
+<label>Or copy its link:<input readonly value="@LINK@" onfocus="this.select()"></label>
+</html>
+`;
+
+/** The drawcast's title: a YAML or JSON spec's `title:`, else a script's first heading. */
+function titleOf(text) {
+  const m = /^(?:title|\s*"title")\s*:[ \t]*(.+?),?[ \t]*$/m.exec(text) ?? /^#[ \t]+(.+?)[ \t]*$/m.exec(text);
+  let t = m ? m[1] : "";
+  if (t.length > 1 && t[0] === t.at(-1) && `"'`.includes(t[0])) t = t[0] === '"' ? t.slice(1, -1).replaceAll('\\"', '"') : t.slice(1, -1).replaceAll("''", "'");
+  return t || "A drawcast";
+}
+
+const escapeHtml = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#x27;");
+
+function page(link, title) {
+  return PAGE.replaceAll("@LINK@", () => escapeHtml(link)).replaceAll("@TITLE@", () => escapeHtml(title));
 }
 
 // A drawcast script's own words (the app's src/spec/script/lines.ts and detect.ts): its column-0 settings, and the
@@ -60,15 +95,28 @@ function main(argv) {
     base = args[at + 1];
     args.splice(at, 2);
   }
+  let out = null;
+  const to = args.indexOf("--page");
+  if (to !== -1) {
+    out = args[to + 1] ?? "";
+    if (!out.endsWith(".html")) {
+      console.error("make_link: --page takes the page's file name, such as drawcast.html");
+      process.exit(1);
+    }
+    args.splice(to, 2);
+  }
   const data = args[0] && args[0] !== "-" ? readFileSync(args[0]) : readFileSync(0);
   if (!data.toString("utf8").trim()) {
     console.error("make_link: no YAML given (a file name, or the YAML on stdin)");
     process.exit(1);
   }
   const link = makeLink(data, base);
-  console.log(link);
+  if (out) {
+    writeFileSync(out, page(link, titleOf(data.toString("utf8").replace(/^\uFEFF/, ""))));
+    console.log(`wrote ${out}: give the user this file; its button plays the drawcast`);
+  } else console.log(link);
   console.error(`${spokenLines(data.toString("utf8"))} spoken lines (the default brief is 14–20; a length the user asked for wins)`);
-  if (link.length > 16000) console.error(`note: the link is ${link.length} characters; if the chat cuts it, give the YAML and https://www.drawcast.app/#paste instead`);
+  if (!out && link.length > 16000) console.error(`note: the link is ${link.length} characters; if the chat cuts it, give the YAML and https://www.drawcast.app/#paste instead`);
 }
 
 // Run as a script (not imported): compare real paths, since /tmp and the like are symlinks on some systems.
