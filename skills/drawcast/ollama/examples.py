@@ -8,8 +8,9 @@ Two sources:
 
 Only casts with the SAME template are offered (freehand: freehand casts): another template's ids do not
 exist here, and a small model copies what it sees. A cast made for the same request is never offered, so
-the test set does not learn from itself. Ranking: rated casts first (by rating), then by the words the
-request shares with the example's title and spoken lines.
+the test set does not learn from itself. Ranking: with a genre, casts of the same genre first (a cast's genre
+is the one in its settings: genres.py); then rated casts (by rating), then by the words the request shares
+with the example's title and spoken lines.
 
     lib = Library(skill, rated_root="~/code/casts")
     lib.pick("supply_demand", "How a price ceiling causes shortages", n=1) → [example, …]
@@ -67,9 +68,9 @@ class Library:
         if rated_root:
             self.add_rated(os.path.expanduser(rated_root), min_rating)
 
-    def add(self, spec, source, request=None, rating=None):
+    def add(self, spec, source, request=None, rating=None, genre=None):
         tid = spec.get("template") if isinstance(spec.get("template"), str) else None
-        self.items.append({"source": source, "template": tid, "title": spec.get("title") or "",
+        self.items.append({"source": source, "template": tid, "genre": genre, "title": spec.get("title") or "",
                            "request": request or spec.get("title") or "", "rating": rating, "spec": spec,
                            "words": words(" ".join([spec.get("title") or "", request or ""] + spoken(spec)))})
 
@@ -95,16 +96,18 @@ class Library:
             for k, spec in enumerate(pages):   # a drawcast of several pages: each page is an example
                 self.add(spec, "rated:%s/v%s%s" % (os.path.relpath(os.path.dirname(meta_path), root), best.get("n"),
                                                    ".p%d" % (k + 1) if len(pages) > 1 else ""),
-                         request=meta.get("request"), rating=best["rating"])
+                         request=meta.get("request"), rating=best["rating"],
+                         genre=(best.get("settings") or {}).get("genre"))
 
-    def pick(self, template, text, n=1, exclude_request=None):
-        """Up to n examples with this template (None: freehand), best first."""
+    def pick(self, template, text, n=1, exclude_request=None, genre=None):
+        """Up to n examples with this template (None: freehand), best first; with a genre, its casts first."""
         if n <= 0:
             return []
         want, skip = words(text), norm(exclude_request or text)
         cands = [e for e in self.items if e["template"] == (template or None) and norm(e["request"]) != skip
                  and norm(e["title"]) != skip]
-        cands.sort(key=lambda e: (-(e["rating"] or 0), -len(want & e["words"]), e["source"]))
+        cands.sort(key=lambda e: (not (genre and e["genre"] == genre), -(e["rating"] or 0), -len(want & e["words"]),
+                                  e["source"]))
         return cands[:n]
 
 

@@ -244,6 +244,10 @@ Parameter schema:
    "x-translate": false,
    "description": "The variable's name when the left side does not say (default x)."
   },
+  "show_equation": {
+   "type": "boolean",
+   "description": "false: no equation written above the plot, and its band goes to the plot (use controls \"panel\" for sliders then)."
+  },
   "equation_form": {
    "type": "string",
    "enum": [

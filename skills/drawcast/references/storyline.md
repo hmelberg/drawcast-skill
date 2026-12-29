@@ -17,8 +17,17 @@ below, write them as one connected telling, never a list of facts.
 - **Something new comes in by why it matters now.** A person, place, date or
   idea enters when the story needs it, and its line says why ("The bread came
   by rail, and the railways were failing.").
-- **One or two concrete scenes or anecdotes** where they help: a moment the
-  viewer can picture, true and checked.
+- **Lead to a point, and make it.** Besides explaining, look for the
+  finding that is important, non-obvious or against the natural guess (a
+  cost that quadruples when its cause doubles; a remedy that hurts those it
+  was meant for); build towards it, say it plainly when it arrives, say why
+  it matters, with a little opinion where it is earned. Point out other
+  interesting details on the way (a second effect, what a study measured).
+  Never force one: where the topic holds no surprise, explain it well and
+  claim none.
+- **One or two concrete scenes, anecdotes or short digressions** where they
+  help: a moment to picture, a telling remark, what a study found;
+  entertaining and relevant, true and checked.
 - **The ending answers the opening.** The last lines come back to the first
   question or picture, now answered.
 - **The angle, for a large topic** (history, a long or broad request): before
@@ -35,6 +44,8 @@ And for the voice, in every format:
 - **Explain in passing, never by announcement.** No "note that", "it is
   important to", "here we see"; the line carries the idea. (A one-line map of
   the route, or the closing that draws it together, is not an announcement.)
+- **A light map, early but not first,** in a longer piece: after the
+  opening question and before the details, one line on what it will cover.
 - **Announce a change before the figure makes it:** say what is about to move
   or appear and why, then show it.
 - **A rhetorical question is a line of its own**, and the next line begins
@@ -71,11 +82,23 @@ Viewers can pause, click parts, play with the figure, and answer questions.
    real misconception, open with what makes the question puzzling instead.
 3. **One insight, named plainly at the end — an ending on purpose.** Every
    beat converges on the one sentence the viewer could not have said before.
-   Before the quiz, draw the threads together in fresh words, landing on that
-   insight — not a recital of the steps — while the figure lights the whole
-   of what it built. After the quiz, one short line closes the piece (back to
-   the opening question or picture, or a look forward), so it never stops on
-   the last fact or the quiz card. A longer piece also maps its route early,
+   When the insight is a relation (how a result grows with its cause),
+   consider a small plot of its own for it beside the main figure.
+   A short piece draws the threads together in fresh words before the quiz,
+   landing on that insight — not a recital of the steps — while the figure
+   lights the whole of what it built; after the quiz, one short line closes it
+   (back to the opening question or picture, or a look forward), so it never
+   stops on the last fact or the quiz card. A lecture-length piece (25 lines
+   or more) recaps AFTER its last question, so the viewer can tell it is over
+   and what they learned: two or three takeaways appear as cues of a few words
+   on a cleared page (the `takeaways` field) while the voice draws the threads
+   together in fresh words; one line on why it matters or what the viewer can
+   now do; one line that closes, back to the opening or forward. The
+   conclusion is announced, in the voice ("So, what did we find?") and on the
+   page, and not text only: an icon or small picture by each takeaway. Three to five
+   spoken lines, never a recital of the steps — and no formula: a course whose
+   lectures all end alike has stopped ending on purpose, so never the same
+   close twice. A longer piece also maps its route early,
    in one line ("Three things broke at once: the war, the bread, the army.").
    Say what you will say, say it, say what you said — in different words, and
    not where it would weigh: a short figure, a quiz cast, a story whose shape
@@ -107,7 +130,9 @@ Viewers can pause, click parts, play with the figure, and answer questions.
     Plan around what the viewer can really do with it (its "Viewer can" line)
     and give it an EXPLORE beat: a pause where the viewer is invited to try
     one specific thing ("drag the demand curve right and watch the shortage
-    close"). Never bend the story to fit a template — a freehand figure that
+    close"). That invitation is the explore's own line; the first line after
+    it says what the viewer should have seen — never a question or a second
+    explore straight after. Never bend the story to fit a template — a freehand figure that
     tells the right story beats a template that tells another. Read the
     chosen template's own file (`templates/<id>.md`) before you plan beats
     around it.

@@ -72,6 +72,29 @@ Parameter schema:
    ],
    "description": "Optional per-point names; a named point becomes its own beat point_i (empty string = unnamed). A \"{id.var}\" token works, at the cost that the point_i beats exist only after the script runs."
   },
+  "colors": {
+   "type": "array",
+   "items": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "maxItems": 500,
+   "description": "Optional per-point ink (\"#b5482e\", \"red\"; null = the default), in the order of x — a group or an outlier in its own colour. A named point's name takes its colour."
+  },
+  "point_size": {
+   "type": "number",
+   "minimum": 2,
+   "maximum": 20,
+   "description": "The dots' radius (default 5)."
+  },
+  "label_size": {
+   "type": "number",
+   "minimum": 14,
+   "maximum": 40,
+   "description": "The point names' size (default 19)."
+  },
   "fit": {
    "oneOf": [
     {
@@ -91,6 +114,10 @@ Parameter schema:
     }
    ],
    "description": "true = least-squares line computed here (follows the points through a stage tween); [slope, intercept] = a line from the script, e.g. np.polyfit — animatable as fit.0 / fit.1."
+  },
+  "fit_equation": {
+   "type": "boolean",
+   "description": "false: the fitted line without its \"y = …\" caption."
   },
   "stage": {
    "type": "number",

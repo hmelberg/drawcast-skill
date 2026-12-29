@@ -76,6 +76,20 @@ Parameter schema:
       "type": "boolean",
       "description": "Dots on this series only — a one-value series (nulls elsewhere) is a marker that follows its script."
      },
+     "color": {
+      "type": "string",
+      "description": "This line's ink (\"#2f6b8f\", \"red\"); default the palette's next."
+     },
+     "dash": {
+      "type": "boolean",
+      "description": "A dashed line (a forecast, a counterfactual)."
+     },
+     "point_size": {
+      "type": "number",
+      "minimum": 2,
+      "maximum": 20,
+      "description": "Its dots' radius (default point_size)."
+     },
      "values": {
       "oneOf": [
        {
@@ -128,6 +142,12 @@ Parameter schema:
   "points": {
    "type": "boolean",
    "description": "Dots at the data points (default false)."
+  },
+  "point_size": {
+   "type": "number",
+   "minimum": 2,
+   "maximum": 20,
+   "description": "The dots' radius (default 4)."
   },
   "x_ticks": {
    "type": "boolean",

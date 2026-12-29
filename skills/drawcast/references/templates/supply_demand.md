@@ -43,7 +43,7 @@ Parameter schema:
       "convex",
       "concave"
      ],
-     "description": "convex = classic bowed-toward-origin demand"
+     "description": "convex = bowed toward the origin"
     },
     "elasticity": {
      "oneOf": [
@@ -63,11 +63,17 @@ Parameter schema:
        "maximum": 1.94
       }
      ],
-     "description": "How flat or steep, as an elasticity — the lever for tax incidence. Words: 0.06, 0.5, 1 (unit, default), 1.5, 1.94 in enum order; any number in that range animates. Unlike steepness it reaches near-vertical and near-horizontal and never moves the equilibrium."
+     "description": "How flat or steep, as an elasticity — the lever for tax incidence. Words: 0.06, 0.5, 1 (unit, default), 1.5, 1.94 in enum order; any number in that range animates. Unlike steepness it reaches near-vertical and near-horizontal and never moves the equilibrium. Not a true elasticity (x-run × tan(e·π/4)): ε 0.25 ≈ e 0.31."
     },
     "label": {
      "type": "string",
      "description": "Default \"D\"."
+    },
+    "offset": {
+     "type": "number",
+     "minimum": -60,
+     "maximum": 60,
+     "description": "Moves the base curve (supply.offset too) right or left, 0–100 units: an off-centre market."
     }
    }
   },
@@ -157,7 +163,7 @@ Parameter schema:
   },
   "demand_shift": {
    "type": "object",
-   "description": "A shifted demand curve D→D′ with a shift arrow. When both demand_shift and supply_shift are set, no new (shifted) equilibrium is drawn — v1 limit.",
+   "description": "A shifted demand curve D→D′ with a shift arrow. With supply_shift too, E′ is where both new curves cross.",
    "properties": {
     "direction": {
      "type": "string",
@@ -263,7 +269,7 @@ Parameter schema:
   },
   "price_ceiling": {
    "type": "object",
-   "description": "A price ceiling on the market; when it binds below equilibrium (see `level`) also shows the resulting shortage (Qd > Qs) by default.",
+   "description": "A price ceiling on the market; when it binds below equilibrium (see `level`) also shows the resulting shortage (Qd > Qs) by default. After a shift: on the shifted curves.",
    "properties": {
     "level": {
      "type": "number",
@@ -299,6 +305,23 @@ Parameter schema:
     }
    }
   },
+  "price_line": {
+   "type": "object",
+   "description": "A market price, no policy: shortage below P*, surplus above (gap_* ids; label_Qd/Qs once). Animate or drag `level` across P*. Not with a ceiling or floor.",
+   "properties": {
+    "level": {
+     "type": "number",
+     "minimum": 2,
+     "maximum": 96
+    },
+    "label": {
+     "type": "string"
+    },
+    "show_gap": {
+     "type": "boolean"
+    }
+   }
+  },
   "regions": {
    "type": "array",
    "items": {
@@ -308,10 +331,15 @@ Parameter schema:
      "producer_surplus",
      "deadweight_loss",
      "government_revenue",
-     "transfer"
+     "transfer",
+     "externality_loss"
     ]
    },
-   "description": "Which areas to shade. NOTHING IS SHADED UNLESS LISTED HERE — ask for an area on the beat that explains it, not by default. Every area is computed against whichever intervention is set (tax, ceiling or floor), not against the untaxed market: with a tax, consumer surplus is measured from the price buyers actually pay. government_revenue is the tax wedge (a government COST when the amount is negative) and is skipped for a price control, where both sides face one price; transfer is the surplus a price control moves between the two sides, and is skipped for a tax. A binding ceiling's consumer surplus assumes efficient rationing — the buyers who value the good most are the ones who get it."
+   "description": "Which areas to shade. NOTHING IS SHADED UNLESS LISTED HERE — ask for an area on the beat that explains it, not by default. Every area is computed against whichever intervention is set (tax, ceiling or floor), not against the untaxed market: with a tax, consumer surplus is measured from the price buyers actually pay. government_revenue is the tax wedge (a government COST when the amount is negative) and is skipped for a price control, where both sides face one price; transfer is the surplus a price control moves between the two sides, and is skipped for a tax. A binding ceiling's consumer surplus assumes efficient rationing — the buyers who value the good most are the ones who get it. externality_loss: see `externality`."
+  },
+  "region_labels": {
+   "type": "boolean",
+   "description": "false: areas without words."
   },
   "units": {
    "type": "object",
@@ -323,7 +351,7 @@ Parameter schema:
     "type": "string",
     "x-translate": false
    },
-   "description": "Live numbers above the plot. Keys: price, quantity, price_new, quantity_new, quantity_traded, price_buyers, price_sellers, qd, qs, shortage, surplus, cs, ps, dwl, revenue, transfer. Text reads them as {market.dwl}."
+   "description": "Live numbers above the plot. Keys: price, quantity, price_new, quantity_new, quantity_traded, price_buyers, price_sellers, qd, qs, shortage, surplus, cs, ps, dwl, revenue, transfer; with `externality`: price_social, quantity_social, external_loss. Text reads them as {market.dwl}."
   },
   "readout_at": {
    "type": "string",
@@ -336,6 +364,50 @@ Parameter schema:
   "change_arrows": {
    "type": "boolean",
    "description": "Arrows along the axes from the old price and quantity to the new (one shift, a tax, a binding control), named ΔP/ΔQ (+ amount with `units`). Temporary: draw on the beat that says how much, erase after."
+  },
+  "externality": {
+   "type": "object",
+   "description": "Exact in price units: `cost` draws MSC = S + cost, `benefit` MSB = D + benefit (dashed). The optimum E*/P*/Q* is where the social curves cross; the market's names become Pₘ/Qₘ. regions \"externality_loss\": the waste between Qₘ and Q* (a point at cost 0, so it animates open). Base market only.",
+   "properties": {
+    "cost": {
+     "type": "number",
+     "minimum": -60,
+     "maximum": 80,
+     "description": "Marginal external cost per unit, 0–100 price axis."
+    },
+    "benefit": {
+     "type": "number",
+     "minimum": -60,
+     "maximum": 80
+    },
+    "label": {
+     "type": "string",
+     "description": "Social curve name (\"MSC\"/\"MSB\")."
+    },
+    "benefit_label": {
+     "type": "string"
+    },
+    "e_label": {
+     "type": "string",
+     "description": "\"E*\"; p_label, q_label likewise; \"\" none."
+    },
+    "p_label": {
+     "type": "string"
+    },
+    "q_label": {
+     "type": "string"
+    },
+    "loss_label": {
+     "type": "string"
+    },
+    "gap_arrow": {
+     "type": "boolean",
+     "description": "A vertical arrow private → social curve, \"MEC\"/\"MEB\" (gap_label)."
+    },
+    "gap_label": {
+     "type": "string"
+    }
+   }
   }
  }
 }
@@ -353,7 +425,7 @@ Element ids your commands can reference:
 - demand_shift_curve / supply_shift_curve: the shifted curve (when a shift is set)
 - demand_shift_arrow / supply_shift_arrow: arrow from the old to the new curve (see `arrow`); no arrowhead when |amount| < 2
 - label_D_shift / label_S_shift: shifted curve label
-- shift_equilibrium_point: dot at the new D–S crossing after a single shift (absent if both demand_shift and supply_shift are set)
+- shift_equilibrium_point: dot at the new crossing after a shift (both: where D′ and S′ cross)
 - shift_guide_lines: dashed guides from the shifted equilibrium to both axes
 - label_E_shift: shifted equilibrium label ("E′" / "E₂")
 - label_P_shift: price-axis label at the shifted equilibrium ("P*′" / "P₂")
@@ -364,14 +436,16 @@ Element ids your commands can reference:
 - tax_guide_lines: dashed guides at the with-tax equilibrium
 - price_buyers_point / price_sellers_point: dot at the price buyers pay (P_b) or sellers receive (P_s) — a tax only
 - label_Pb / label_Ps: its label
-- dwl_region: shaded deadweight-loss triangle — only when "deadweight_loss" is listed in `regions`; drawing it without that draws nothing at all
+- dwl_region: shaded deadweight-loss triangle — only when "deadweight_loss" is listed in `regions`; drawing it without that draws nothing at all; with a tax at 0 a point at E, so it can be drawn before an animate opens it
 - label_DWL: deadweight-loss label
-- wedge_region: shaded government-revenue wedge between P_b and P_s — a tax only, AND only when "government_revenue" is listed in `regions`; drawing it without that draws nothing at all
+- wedge_region: shaded government-revenue wedge between P_b and P_s — a tax only, AND only when "government_revenue" is listed in `regions`; drawing it without that draws nothing at all; at tax 0 a point, so it can be drawn before an animate opens it
 - label_wedge: government-revenue label
 - transfer_region: shaded transfer between consumers and producers — a price control only, AND only when "transfer" is listed in `regions`; drawing it without that draws nothing at all
 - label_transfer: transfer label
 - ceiling_line / floor_line: the dashed price-control line
 - label_ceiling / label_floor: its label
+- price_line / label_price: price_line's line and label
+- gap_guide_qd / gap_guide_qs / gap_arrow / label_gap: price_line's gap (zero at P*)
 - shortage_guides / surplus_guides: both guides (a set)
 - shortage_guide_qd / surplus_guide_qd: dashed guide at the quantity demanded at the controlled price
 - shortage_guide_qs / surplus_guide_qs: the same at the quantity supplied
@@ -385,6 +459,10 @@ Element ids your commands can reference:
 - change_arrows: all four (a set)
 - readout: the readout panel (a set)
 - readout_<key>: one readout line, e.g. readout_dwl
+- social_cost_curve / social_benefit_curve / label_MSC / label_MSB: with `externality`
+- social_equilibrium_point / social_guide_lines / label_E_social / label_P_social / label_Q_social: the optimum
+- externality_region / label_externality: the waste (regions "externality_loss")
+- externality_cost_arrow / externality_benefit_arrow / label_MEC / label_MEB: with gap_arrow
 Examples:
 Request: "Draw a demand and supply diagram." → params: {"demand":{},"supply":{},"equilibrium":{"show":true,"guides":true}}
 Request: "Show why a price ceiling creates a shortage." → params: {"demand":{},"supply":{},"equilibrium":{"show":true},"price_ceiling":{"show_shortage":true}}
@@ -393,6 +471,8 @@ Request: "Supply falls: mark how much price and quantity moved, then erase the m
 Request: "Show that when demand is inelastic, buyers pay most of a tax." → params: {"demand":{"elasticity":"inelastic"},"supply":{},"equilibrium":{"show":true},"tax":{"amount":18},"regions":["government_revenue","deadweight_loss"]}
 Request: "What does a price ceiling cost society?" → params: {"demand":{},"supply":{},"equilibrium":{"show":true},"price_ceiling":{"level":32},"regions":["consumer_surplus","producer_surplus","transfer","deadweight_loss"]}
 Request: "What does a tax cost, in dollars?" → params: {"tax":{"amount":18},"units":{"price":[0,20],"quantity":[0,1000],"price_unit":"$"},"readout":["revenue","dwl"]}
+Request: "Show what a market price below equilibrium does." → params: {"price_line":{"level":35},"readout":["qd","qs","shortage"]}
+Request: "Pollution: show the market overproducing and the waste." → params: {"externality":{"cost":20,"gap_arrow":true},"regions":["externality_loss"]}
 
 Viewer can: Drag a curve's middle to shift it, near an end to turn it (elasticity); drag a price ceiling, floor or the taxed curve up and down; equilibrium, shortage and deadweight loss follow.
 

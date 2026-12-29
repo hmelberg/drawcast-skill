@@ -292,6 +292,8 @@ def own_ids(spec):
         if not isinstance(el, dict) or not isinstance(el.get("id"), str):
             continue
         ids.append(el["id"])
+        if el.get("type") == "image" and isinstance(el.get("regions"), dict):   # "art:face" names a region
+            derived.update("%s:%s" % (el["id"], r) for r in el["regions"])
         if el.get("type") == "scratch":
             derived.add(el["id"] + "_box")
             for n in range(1, len(el.get("work") or []) + 1):
@@ -327,6 +329,10 @@ def audit(spec, catalog):
     cmds = [c for c in spec.get("commands") or [] if isinstance(c, dict)]
     ids, parts = own_ids(spec)
     known = set(ids) | parts
+    # a word board or a dialogue is drawn once per word or turn: each bare draw shows its next one
+    stepwise = {e.get("id") for e in spec.get("elements") or [] if isinstance(e, dict) and
+                e.get("type") in ("words", "dialogue")}
+    lesson = bool(spec.get("learn"))
     tpl = catalog.get(spec.get("template")) if spec.get("template") else None
     params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
     if spec.get("template") and not tpl:
@@ -380,7 +386,7 @@ def audit(spec, catalog):
                     ident, (" (did you mean %s?)" % ", ".join(near)) if near else ""))
                 continue
             if verb == "draw":
-                if ident in drawn:
+                if ident in drawn and ident not in stepwise:
                     add("warning", "drawn_twice", where, '"%s" is drawn again while it is still on the page' % ident)
                 drawn.add(ident)
                 ever.add(ident)
@@ -410,9 +416,9 @@ def audit(spec, catalog):
     lines = spoken_lines(spec)
     if len(lines) < 6:
         add("warning", "story", "commands", "only %d spoken lines (6–14 tell a whole story)" % len(lines))
-    elif len(lines) > 16:
+    elif len(lines) > 16 and not lesson:     # a lesson is long by design: words, examples, a dialogue, a test
         add("warning", "story", "commands", "%d spoken lines: long for one drawcast" % len(lines))
-    if lines and "?" not in lines[0][1] and "?" not in (lines[1][1] if len(lines) > 1 else ""):
+    if lines and not lesson and "?" not in lines[0][1] and "?" not in (lines[1][1] if len(lines) > 1 else ""):
         add("warning", "story", "command #%d" % (lines[0][0] + 1), "the opening lines ask no question")
     seen = {}
     for i, text in lines:

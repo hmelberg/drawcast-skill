@@ -50,6 +50,10 @@ import judge  # noqa: E402  (meaning errors, asked as narrow questions)
 import layout  # noqa: E402  (the app's own layout checks, when Node is here)
 import profiles  # noqa: E402  (machine, model and strategy profiles)
 import harness  # noqa: E402  (the stepped pipeline: --pipeline harness; it imports examples, quantities)
+import genres  # noqa: E402  (a named kind of drawcast: --genre, #genre=; genres/README.md)
+import lesson as lessonlib  # noqa: E402  (the lesson form for language casts: lesson.py)
+import prompts as promptlib  # noqa: E402  (prompt packs: #prompt=NAME, a short specialised prompt; prompts.py)
+import picture as picturelib  # noqa: E402  (a pack's picture step: find the painting, mark its parts; picture.py)
 import quality  # noqa: E402  (what the checkers let through)
 
 
@@ -168,6 +172,22 @@ CLAUDE_MODELS = list(CLAUDE_PRICES)
 CLAUDE_FALLBACKS = {"claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"}
 CLAUDE_NO_EFFORT = {"claude-haiku-4-5"}     # no `effort` setting
 JSON_ONLY = "Answer with one JSON object only: no prose before or after it, no code fences."
+
+
+WEB_SEARCH_PRICE = 0.01   # $ per web search ($10 per 1,000) on top of the tokens; check Anthropic's price list
+
+
+def research_prompt(request):
+    return ("Find the facts a short teaching drawcast on the request below needs, and write them as a fact sheet: "
+            "at most 25 bullet points, each one fact with its source (author or institution, year, and the URL when "
+            "you have one). Names, dates and numbers exactly; a contested number as a range with who estimated "
+            "it; where scholars disagree, the main positions and who holds them. End with the two or three "
+            "misconceptions a learner most often has about it. No introduction and no conclusion: only the "
+            "bullets.\n\nThe request:\n" + request)
+
+
+RESEARCH_NO_WEB = ("\n\nYou cannot search: write only what you are sure of, and leave a fact out rather than "
+                   "guess a name, a date or a number.")
 
 
 def calls_cost(calls):
@@ -310,6 +330,37 @@ class Claude:
         text = "".join(b.text for b in r.content if b.type == "text")
         return text, r.usage.input_tokens, r.usage.output_tokens
 
+    def research(self, model, prompt, max_searches=8):
+        """(text, tokens in, tokens out, searches): an answer Claude writes after searching the web (Anthropic's
+        server-side web search tool; the searches run on Anthropic's side). A long search pauses the turn
+        (pause_turn): the turn is handed back as it is and Claude goes on, up to 4 rounds."""
+        a = self.anthropic
+        tool = "web_search_20250305" if model.startswith("claude-haiku") else "web_search_20260209"
+        kw = {"model": model, "max_tokens": 16000,
+              "tools": [{"type": tool, "name": "web_search", "max_uses": max_searches}]}
+        if model not in CLAUDE_NO_EFFORT:
+            kw["output_config"] = {"effort": "medium"}
+        messages = [{"role": "user", "content": prompt}]
+        text, n_in, n_out, searches = "", 0, 0, 0
+        for _ in range(4):
+            try:
+                r = self.create(dict(kw, messages=messages))
+            except a.AuthenticationError:
+                raise CastError("Anthropic refused the API key (ANTHROPIC_API_KEY)")
+            except a.APIStatusError as e:
+                raise CastError("Claude (%s) said %s: %s" % (model, e.status_code, e.message))
+            except a.APIConnectionError as e:
+                raise CastError("Cannot reach Anthropic's API (%s)" % e)
+            n_in, n_out = n_in + r.usage.input_tokens, n_out + r.usage.output_tokens
+            searches += getattr(getattr(r.usage, "server_tool_use", None), "web_search_requests", 0) or 0
+            if r.stop_reason == "refusal":
+                raise CastError("Claude (%s) declined: %s" % (model, getattr(r.stop_details, "category", None)))
+            text += "".join(b.text for b in r.content if b.type == "text")
+            if r.stop_reason != "pause_turn":
+                break
+            messages = messages + [{"role": "assistant", "content": r.content}]
+        return text.strip(), n_in, n_out, searches
+
     def create(self, kw):
         if kw["model"] in CLAUDE_FALLBACKS:
             return self.client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default",
@@ -319,10 +370,20 @@ class Claude:
 
 # ---- Ollama -----------------------------------------------------------------------------
 
+OPENAI_PREFIX = "openai+"   # a host "openai+http://…" is an OpenAI-style server (Splash, llama-server, vLLM …)
+
+
 class Ollama:
+    """The local model's server: Ollama's own API, or (a host starting "openai+") an OpenAI-style one, whose
+    /v1/chat/completions takes the step's schema as response_format and thinking as enable_thinking."""
+
     def __init__(self, host, ctx, think, on_call=None, say=None, local_model=None, local_only=False, max_cost=None,
                  timeout=900):
-        self.host = host.rstrip("/")
+        self.openai = host.startswith(OPENAI_PREFIX)
+        self.host = (host[len(OPENAI_PREFIX):] if self.openai else host).rstrip("/")
+        self.headers = {"Content-Type": "application/json"}
+        if self.openai and os.environ.get("DRAWCAST_API_KEY"):   # a server that wants a key (Strata)
+            self.headers["Authorization"] = "Bearer " + os.environ["DRAWCAST_API_KEY"]
         self.ctx = ctx
         self.timeout = timeout      # seconds one call may take (a slow machine's long steps need more)
         self.caps = {}              # model → its capabilities as Ollama reports them (None: unknown)
@@ -345,6 +406,8 @@ class Ollama:
             model = self.claude_or_local(model)
             if is_claude(model):
                 return self.claude_chat(model, messages, fmt, think)
+        if self.openai:
+            return self.openai_chat(model, messages, fmt, temperature, think)
         body = {"model": model, "messages": messages, "stream": False,
                 "options": {"num_ctx": self.ctx, "temperature": temperature}}
         if fmt is not None:
@@ -378,9 +441,45 @@ class Ollama:
             self.check_spill(model)
         return content
 
+    def openai_chat(self, model, messages, fmt, temperature, think):
+        """A call to an OpenAI-style server. The context window is the server's own (Splash: --max-context)."""
+        body = {"model": model, "messages": messages, "stream": False, "temperature": temperature}
+        if isinstance(fmt, dict):
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": fmt}}
+        elif fmt == "json":
+            body["response_format"] = {"type": "json_object"}
+        think = self.think if think is None else think
+        body["chat_template_kwargs"] = {"enable_thinking": bool(think)}   # off unless a step asks for it
+        t0 = time.time()
+        for attempt in range(3):
+            try:
+                data = self.post("/v1/chat/completions", body)
+                break
+            except urllib.error.HTTPError as e:
+                msg = e.read().decode("utf-8", "replace")
+                # A server that checks the answer against the schema after the fact (Strata), rather than
+                # constraining it as it is written (Splash), refuses a broken one: ask again, it samples anew.
+                if e.code == 502 and "structured_output_failed" in msg and attempt < 2:
+                    self.say("  ! %s: the answer was not valid JSON; asking again" % model)
+                    continue
+                raise CastError("%s said %s: %s" % (self.host, e.code, msg))
+        content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        content = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+        usage = data.get("usage") or {}
+        n_in, n_out = usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+        if n_in >= self.ctx - 50:
+            self.say("  ! the prompt is as long as the context window (%d tokens)" % n_in)
+        secs = time.time() - t0
+        self.say("  (%s: %d tokens in, %d out, %.0f s)" % (model, n_in, n_out, secs))
+        if self.on_call:
+            self.on_call(model, n_in, n_out, secs)
+        return content
+
     def capabilities(self, model):
         """What Ollama says the model can do ({"completion", "thinking", "tools", …}), asked once; None when it
         cannot say (an older Ollama, or no answer)."""
+        if self.openai:
+            return None
         if model not in self.caps:
             try:
                 caps = self.post("/api/show", {"model": model}, timeout=30).get("capabilities")
@@ -393,6 +492,8 @@ class Ollama:
         """Warn once when Ollama keeps part of the model outside the GPU (slower: a smaller context or model
         fits). Kept in self.spill (GB), and with each cast."""
         self.spill[model] = 0.0
+        if self.openai:
+            return
         try:
             loaded = self.get("/api/ps").get("models") or []
         except (CastError, ValueError, OSError):
@@ -408,13 +509,16 @@ class Ollama:
     def version(self):
         if self._version is None:
             try:
-                self._version = self.get("/api/version").get("version") or ""
+                self._version = ("openai-style server" if self.openai else
+                                 self.get("/api/version").get("version") or "")
             except (CastError, ValueError, OSError):
                 self._version = ""
         return self._version or None
 
     def digests(self):
         """Installed model → its digest (which build of the model it is)."""
+        if self._digests is None and self.openai:
+            self._digests = {}
         if self._digests is None:
             try:
                 self._digests = {m.get("name"): (m.get("digest") or "")[:12]
@@ -457,6 +561,26 @@ class Ollama:
             self.on_call(model, n_in, n_out, secs, cost)
         return text
 
+    def research(self, model, request, think=None):
+        """A fact sheet for the request: Claude searches the web for it; a local model (or Claude when it is off)
+        writes what it knows, told to leave out what it is unsure of."""
+        prompt = research_prompt(request)
+        if is_claude(model):
+            model = self.claude_or_local(model)
+        if not is_claude(model):
+            return self.chat(model, [{"role": "user", "content": prompt + RESEARCH_NO_WEB}], temperature=0.2,
+                             think=think)
+        t0 = time.time()
+        text, n_in, n_out, searches = self.claude.research(model, prompt)
+        cost = round((claude_cost(model, n_in, n_out) or 0) + searches * WEB_SEARCH_PRICE, 6)
+        self.spent += cost
+        secs = time.time() - t0
+        self.say("  (%s: %d tokens in, %d out, %d web searches, %.0f s, $%.4f)" % (model, n_in, n_out, searches,
+                                                                                  secs, cost))
+        if self.on_call:
+            self.on_call(model, n_in, n_out, secs, cost)
+        return text
+
     def systemone(self, model, state, questions):
         """A decision model's answers (tev1's /v1/systemone): {name: {choice, probabilities, confidence}}."""
         t0 = time.time()
@@ -473,10 +597,14 @@ class Ollama:
 
     def models(self):
         """The installed models' names."""
+        if self.openai:
+            return [m.get("id") for m in self.get("/v1/models").get("data", [])]
         return [m.get("name") for m in self.get("/api/tags").get("models", [])]
 
     def unload_all(self):
         """Free the GPU: ask Ollama to unload every loaded model (before a voice model needs the memory)."""
+        if self.openai:
+            return []
         loaded = [m.get("name") for m in self.get("/api/ps").get("models", [])]
         for name in loaded:
             try:
@@ -485,23 +613,28 @@ class Ollama:
                 pass
         return loaded
 
+    def unreachable(self, e):
+        if self.openai:
+            return "Cannot reach the model server at %s (%s). Is it running (splash serve …)?" % (self.host, e.reason)
+        return "Cannot reach Ollama at %s (%s). Is `ollama serve` running?" % (self.host, e.reason)
+
     def get(self, path):
         try:
-            with urllib.request.urlopen(self.host + path, timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(self.host + path, headers=self.headers),
+                                        timeout=30) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.URLError as e:
-            raise CastError("Cannot reach Ollama at %s (%s). Is `ollama serve` running?" % (self.host, e.reason))
+            raise CastError(self.unreachable(e))
 
     def post(self, path, body, timeout=None):
-        req = urllib.request.Request(self.host + path, data=json.dumps(body).encode("utf-8"),
-                                     headers={"Content-Type": "application/json"})
+        req = urllib.request.Request(self.host + path, data=json.dumps(body).encode("utf-8"), headers=self.headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.URLError as e:
             if isinstance(e, urllib.error.HTTPError):
                 raise
-            raise CastError("Cannot reach Ollama at %s (%s). Is `ollama serve` running?" % (self.host, e.reason))
+            raise CastError(self.unreachable(e))
 
 
 def parse_json(text):
@@ -554,6 +687,35 @@ def revise_plan_prompt(request, plan, instruction, brief):
         "`beats` (each with `say` and `show`).%s"
         % (request, json.dumps(plan, ensure_ascii=False, indent=1), instruction,
            ("\n\nThe figure is drawn with this template:\n" + brief) if brief else ""))
+
+
+def app_check(spec):
+    """(errors, warnings) from the APP's own checker, `cast.mjs check`, with the app's full schema (the portable
+    skill's schema leaves out repo-only fields such as a painting short's `plate`). Needs the repo and Node."""
+    repo = os.path.abspath(os.path.join(HERE, "..", ".."))
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(spec, f, ensure_ascii=False)
+    try:
+        r = subprocess.run(["node", "scripts/cast.mjs", "check", f.name], cwd=repo, capture_output=True, text=True,
+                           timeout=300)
+    finally:
+        os.unlink(f.name)
+    lines = [l.strip() for l in r.stdout.splitlines() if l.startswith("  ")]
+    errors = lines if r.returncode != 0 else [l[len("[error] "):] for l in lines if l.startswith("[error]")]
+    warnings = [l[len("[warning] "):] for l in lines if l.startswith("[warning]")]
+    if r.returncode != 0 and not errors:
+        errors = [(r.stdout + r.stderr).strip()[-500:] or "cast.mjs check failed"]
+    return errors + own_checks(spec), warnings
+
+
+def with_given(spec, given):
+    """The cast with the given element (a pack's picture) exactly as it was given: the model may not change the
+    painting, its credit or its regions."""
+    if not isinstance(spec, dict):
+        return spec
+    els = [e for e in spec.get("elements") or [] if not (isinstance(e, dict) and e.get("id") == given["id"])]
+    spec["elements"] = [given] + els
+    return spec
 
 
 def system_prompt(skill, full):
@@ -689,14 +851,70 @@ def page_request(request, outline, k):
     return "\n".join(lines)
 
 
+COURSE_HEAD_RE = re.compile(r"^# \S", re.M)
+LECTURE_RE = re.compile(r"^## \S", re.M)
+
+
+def split_course(request):
+    """(topic, background): a request that is a course's header and then one lecture's entry (`# Course …`, then
+    `## Lecture …`, as a course.md writes them) teaches the LECTURE; the header is background. Anything else:
+    (request, "")."""
+    text = request or ""
+    heads = [m.start() for m in LECTURE_RE.finditer(text)]
+    if not heads or not COURSE_HEAD_RE.search(text[:heads[-1]]):
+        return request, ""
+    return text[heads[-1]:].strip(), text[:heads[-1]].strip()
+
+
+def course_background(background):
+    return ("Background: the course this lecture belongs to. It is background only: the other lectures it "
+            "mentions are taught elsewhere, so teach only this lecture's own question, and use the course for its "
+            "level, its people and its style.\n" + background)
+
+
+def carry_from(results):
+    """The running example of a drawcast of several pages, from the pages made so far: the first page's example
+    and every quantity set so far (the first one to set a name wins), or None."""
+    example, quantities, names = "", [], set()
+    for r in results:
+        st = (r or {}).get("state") or {}
+        if not example:
+            example = ((st.get("spine") or {}).get("example") or "").strip()
+        for q in st.get("scenario") or []:
+            if q.get("name") and q["name"] not in names:
+                names.add(q["name"])
+                quantities.append({k: q.get(k) for k in ("name", "formula", "unit", "means")})
+    return {"example": example, "quantities": quantities} if example or quantities else None
+
+
+def carry_text(carry):
+    """The running example as a prompt says it."""
+    if not carry:
+        return ""
+    out = []
+    if carry.get("example"):
+        out.append("The running example of the earlier pages: %s Keep it on this page: the same people, place "
+                   "and numbers, taken further; do not start a new example." % carry["example"])
+    if carry.get("quantities"):
+        out.append("Its numbers so far (keep them; add a new one only when this page needs it, consistent with "
+                   "these): " + "; ".join("%s = %s%s (%s)" % (q["name"], q["formula"], "" if not q.get("unit") else
+                                                              " " + q["unit"], q.get("means") or "")
+                                          for q in carry["quantities"]))
+    return "\n".join(out)
+
+
 def page_context(context, outline, results, k):
-    """The drawcast's context for page k: the course's (if any), and what the pages before it explained."""
+    """The drawcast's context for page k: the course's (if any), what the pages before it explained, and their
+    running example."""
     earlier = ["- %s: %s" % (p["title"], ((r.get("plan") or {}).get("insight") if r else None) or p.get("brief", ""))
                for p, r in zip(outline["pages"][:k], results[:k])]
     parts = [context] if context else []
     if earlier:
         parts.append("The pages before this one already explained:\n" + "\n".join(earlier) +
                      "\nDo not explain those again; build on them.")
+    running = carry_text(carry_from(results[:k]))
+    if running:
+        parts.append(running)
     return "\n\n".join(parts)
 
 
@@ -785,7 +1003,8 @@ def own_checks(spec):
     if not cmds:
         out.append("there are no commands")
         return out
-    if not (isinstance(cmds[0], dict) and "card" in cmds[0]):
+    if spec.get("heading") is not False and not (isinstance(cmds[0], dict) and "card" in cmds[0]):
+        # (a cast with heading: false — a painting short — has no title card, on purpose)
         out.append('the first command must be a card: {"card": {"title": "..."}}')
     bare = 0
     for i, c in enumerate(cmds):
@@ -922,11 +1141,13 @@ DEFAULTS = {
     "model": DEFAULT_LOCAL,
     "fixer": None,          # the repair rounds' model (None: model)
     "planner": None,        # the plan's and outline's model (None: model)
+    "research": None,       # a fact sheet first: a claude-… model searches the web; a local one writes from memory
+    "form": None,           # "lesson" or "explain"; None: a *-lesson genre makes a lesson (lesson.py), else explain
+    "prompt": None,         # a prompt pack (prompts/<name>/): a short specialised prompt that replaces the general one
     "router": None,         # a decision model for the template (tev1:4b), None: the model chooses
     "router_sure": 0.6,     # the router's confidence above which its choice is taken as is
     "host": os.environ.get("OLLAMA_HOST", "http://localhost:11434"),
-    "ctx": None,            # None: 16384 for classic; 12288 for the harness (its prompts are short, and 12k keeps
-                            # qwen3:8b wholly on an 8 GB card; 16k spills ~1 GB to the CPU)
+    "ctx": None,            # None or "auto": from the memory models can use (auto_ctx); a number: that window
     "tries": 4,
     "template": None,       # a template id, "none", or None: choose
     "shortlist": 0,
@@ -948,6 +1169,8 @@ DEFAULTS = {
     "max_cost": 1.0,        # dollars one cast may spend on Claude; past it the rest runs locally (None: no cap)
     "timeout": 900,         # seconds one model call may take
     "profile": None,        # the profile these settings came from (profiles.py), recorded with each cast
+    "genre": None,          # a genre's name (genres/<name>/genre.md): its text leads the plan's context, and examples
+                            # come from casts of the same genre first; `#genre=NAME` in the request wins
 }
 
 
@@ -958,11 +1181,12 @@ class Pipeline:
         self.skill = find_skill(skill)
         self.s = dict(DEFAULTS)
         self.s.update({k: v for k, v in (settings or {}).items() if k in DEFAULTS})
-        if not self.s["ctx"]:
-            self.s["ctx"] = 12288 if self.s["pipeline"] == "harness" else 16384
+        if not self.s["ctx"] or self.s["ctx"] == "auto":
+            self.s["ctx"] = auto_ctx(self.s["pipeline"])
         self.progress = progress or (lambda m: None)
         self.stop = stop or (lambda: False)
         self.calls = []
+        self.carry = None       # a drawcast of several pages: the running example the next page keeps (carry_from)
         self.step = ""
         self.ai = Ollama(self.s["host"], int(self.s["ctx"]), self.s["think"], self._call, self.say,
                          local_model=self.s["model"] if not is_claude(self.s["model"]) else DEFAULT_LOCAL,
@@ -1126,11 +1350,14 @@ class Pipeline:
     def check(self, spec):
         if not isinstance(spec, dict):
             return ["the answer was not a JSON object"], []
+        if self.s.get("check") == "app":
+            return app_check(spec)
         return self.checker.problems(spec)
 
-    def repair(self, spec, raw, asked):
-        """(spec, errors, warnings, rounds)."""
-        system = system_prompt(self.skill, self.s["full"])
+    def repair(self, spec, raw, asked, system=None):
+        """(spec, errors, warnings, rounds). `system`: the prompt the cast was written under (a prompt pack's), so
+        the repair round reads the same prefix (Splash keeps it) and the same rules."""
+        system = system or system_prompt(self.skill, self.s["full"])
         errors, warnings = self.check(spec)
         rounds = 0
         for n in range(int(self.s["tries"])):
@@ -1170,7 +1397,104 @@ class Pipeline:
     def harness(self):
         return harness.Harness(self, sys.modules[__name__])
 
+    def lesson_form(self):
+        """A language lesson (lesson.py) or an explainer: the `form` setting, else a genre named *-lesson."""
+        if self.s.get("form") in ("lesson", "explain"):
+            return self.s["form"] == "lesson"
+        return bool(self.s.get("genre")) and str(self.s["genre"]).endswith("-lesson")
+
+    def packed(self, request, context="", instructions=()):
+        """A drawcast under a prompt pack (prompts.py): a template from the pack's own list (or none), then the
+        whole cast written in one go under the pack's short prompt, then the checker's repair rounds under the
+        same prompt."""
+        t0, self.calls = time.time(), []
+        pack = promptlib.load(self.s["prompt"])
+        self.say("   prompt pack: %s (%d templates, %d examples)" % (pack["name"], len(pack["templates"]),
+                                                                     len(pack["examples"])))
+        if pack.get("check") == "app":
+            self.s["check"] = "app"     # the app's own checker (cast.mjs check), with its full schema
+        ask = request + ("\n" + "\n".join(instructions) if instructions else "")
+        given, seen = None, None
+        if "picture" in pack["steps"]:      # the painting found and its parts marked before the cast is written
+            try:
+                given, info = picturelib.prepare(self, request)
+                seen = info.get("look")
+            except picturelib.PictureError as e:
+                raise CastError("the picture step: %s" % e)
+            context = ("The painting: \"%s\" by %s, %s, %s.\nIts image element — use it EXACTLY as given, id "
+                       "\"art\"; point at its parts as \"art:<region>\" with these region names only: %s\n%s" % (
+                           info["title"], info["artist"], info["year"], info["museum"], ", ".join(given["regions"]),
+                           json.dumps(given, ensure_ascii=False))) + (("\n\n" + context) if context else "")
+        if not pack["templates"] and not self.s["template"]:
+            chosen = {"template": None, "by": "pack", "router": None}
+        elif self.s["template"]:
+            chosen = self.choose_template(ask)
+        else:
+            self._at("template", "1. choosing a template from the pack …")
+            known = {t[0] for t in self.index}
+            names = [t for t in pack["templates"] if t in known]
+            tid = self.pick_template(ask, names) if names else None
+            chosen = {"template": tid, "by": "model", "router": None}
+        tid = chosen["template"]
+        self.say("   template: %s" % (tid or "none (freehand)"))
+        system = promptlib.system_prompt(pack, self.brief(tid), tid)
+        lines = pack.get("lines") or self.s["lines"]
+        asked = "Make the drawcast for: %s%s%s\n\nAbout %s spoken lines.%s" % (
+            request, ("\n\n" + context) if context else "",
+            ("\n\nThe author asks for these changes (later ones win):\n" + "\n".join("- " + i for i in instructions))
+            if instructions else "",
+            lines, ("\nUse the template %s: write `\"template\": \"%s\"` and its `params`, and draw its element ids."
+                    % (tid, tid)) if tid else "")
+        self._at("write", "2. writing the cast under the %s prompt (%d chars)%s …" % (
+            pack["name"], len(system), ", looking at the painting" if seen else ""))
+        if seen:    # the model writes LOOKING at the painting, not from memory of it
+            asked = [picturelib.image_part(seen), {"type": "text", "text": (
+                "The painting above is the one this drawcast is about (under a grid of tenths; ignore the grid lines). "
+                "Describe only what you SEE in it: its colours, materials and gestures as they are.\n\n" + asked)}]
+        raw = self.ai.chat(self.s["model"], [{"role": "system", "content": system}, {"role": "user", "content": asked}],
+                           fmt="json", temperature=0.3)
+        spec = tidy(parse_json(raw))
+        if given:
+            spec = with_given(spec, given)
+        spec, errors, warnings, rounds = self.repair(spec, raw, asked, system=system)
+        if given:
+            spec = with_given(spec, given)
+            errors, warnings = self.check(spec)
+        quality_errors = [f["message"] for f in self.audit(spec) if f["level"] == "error"] if not errors else []
+        lo = int((re.findall(r"\d+", str(lines)) or [8])[0])
+        said = len([c for c in (spec.get("commands") or []) if isinstance(c, dict) and c.get("speak")]) \
+            if isinstance(spec, dict) else 0
+        if not errors and said < lo:
+            quality_errors.append("only %d spoken lines: write at least %d, telling the whole story in the pack's "
+                                  "order (puzzle, guess, build, play, the point, But…, how sure, check and close)"
+                                  % (said, lo))
+        if quality_errors:          # the quality audit's errors (a guess with no animate after it …): one round more
+            self._at("repair", "4b. %d quality problem(s) to fix" % len(quality_errors))
+            for m in quality_errors[:6]:
+                self.say("   - " + m)
+            fix = [{"role": "system", "content": system}, {"role": "user", "content": asked},
+                   {"role": "assistant", "content": json.dumps(spec, ensure_ascii=False)},
+                   {"role": "user", "content": "The drawcast's quality check found these problems:\n" + "\n".join(
+                       "- " + m for m in quality_errors[:10]) + "\n\nFix every one and answer with the WHOLE corrected "
+                       "JSON object. Change only what is needed."}]
+            new = tidy(parse_json(self.ai.chat(self.s["fixer"] or self.s["model"], fix, fmt="json", temperature=0.2)))
+            if isinstance(new, dict):
+                e2, w2 = self.check(new)
+                said2 = len([c for c in (new.get("commands") or []) if isinstance(c, dict) and c.get("speak")])
+                left = len([f for f in self.audit(new) if f["level"] == "error"]) + (1 if said2 < lo else 0)
+                if not e2 and left < len(quality_errors):
+                    spec, errors, warnings, rounds = new, e2, w2, rounds + 1
+        res = self.result(spec, None, chosen, errors, warnings, rounds, t0)
+        res["state"] = {"prompt": pack["name"], "template": tid, "system_chars": len(system)}
+        if given:
+            res["state"]["picture"] = {"file": given.get("file"), "regions": given["regions"]}
+        return res
+
     def generate(self, request, context=""):
+        if self.s.get("prompt"):
+            return self.packed(request, context)
+        if self.lesson_form():
+            return lessonlib.Lesson(self, sys.modules[__name__]).generate(request, context)
         if self.s["pipeline"] == "harness":
             return self.harness().generate(request, context)
         t0, self.calls = time.time(), []
@@ -1185,6 +1509,8 @@ class Pipeline:
 
     def rewrite(self, request, instructions, context=""):
         """A new plan from the request and ALL the instructions so far; the old plan and cast are not sent."""
+        if self.s.get("prompt"):
+            return self.packed(request, context, list(instructions))
         if self.s["pipeline"] == "harness":
             return self.harness().generate(request, context, list(instructions))
         t0, self.calls = time.time(), []
@@ -1262,6 +1588,23 @@ class Pipeline:
         """A drawcast as the plan says: the pages are planned first (1 to 4, unless `#parts=N` in the request or
         the `pages` setting fixes them), then each is made as a cast of its own. One page: the plain result."""
         want, request = pages_wanted(request, self.s.get("pages"))
+        request, context = self.with_genre(request, context)
+        try:
+            pack, request = promptlib.wanted(request, self.s.get("prompt"))
+        except ValueError as e:
+            raise CastError(str(e))
+        if pack:
+            self.s["prompt"] = pack     # kept in the settings, so the cast records it and a revision keeps it
+            if want is None:            # a pack may fix the page count (a painting short is one page)
+                want = promptlib.load(pack).get("pages")
+        if not self.lesson_form():      # a lesson reads its people and language from the course header
+            request, background = split_course(request)
+            if background:
+                context = course_background(background) + (("\n\n" + context) if context else "")
+        if self.s.get("research"):
+            context = self.researched(request, context)
+        if self.lesson_form():
+            want = 1        # a lesson is one page: words, examples, a dialogue and a test
         if want == 1:
             return self.rewrite(request, instructions, context) if instructions else self.generate(request, context)
         outline = self.plan_pages(request, want, context, instructions)
@@ -1270,11 +1613,47 @@ class Pipeline:
             r["outline"] = outline
             return r
         results = []
-        for k, page in enumerate(outline["pages"]):
-            self._at("page", "== page %d/%d: %s" % (k + 1, len(outline["pages"]), page["title"]))
-            req, ctx = page_request(request, outline, k), page_context(context, outline, results, k)
-            results.append(self.rewrite(req, instructions, ctx) if instructions else self.generate(req, ctx))
+        try:
+            for k, page in enumerate(outline["pages"]):
+                self._at("page", "== page %d/%d: %s" % (k + 1, len(outline["pages"]), page["title"]))
+                req, ctx = page_request(request, outline, k), page_context(context, outline, results, k)
+                self.carry = carry_from(results)    # the harness keeps the first page's example and numbers
+                results.append(self.rewrite(req, instructions, ctx) if instructions else self.generate(req, ctx))
+        finally:
+            self.carry = None
         return combine_pages(outline, results, request, self.link, self.models_used(), self.s["pipeline"])
+
+    def researched(self, request, context=""):
+        """The context with a fact sheet first (the `research` setting: a claude-… model searches the web; a local
+        one writes from what it knows). The plan, the outline and the story see it; a failed search is said and
+        skipped."""
+        model = self.s["research"]
+        self._at("research", "0. research (%s) …" % model)
+        try:
+            facts = self.ai.research(model, request)
+        except CastError as e:
+            self.say("   ! research failed (%s); going on without it" % e)
+            return context
+        if not (facts or "").strip():
+            return context
+        self.say("   facts:\n" + "\n".join("     " + l for l in facts.strip().splitlines()))
+        head = ("Facts found for this drawcast. Build on them, and do not add a name, a date or a number that is "
+                "not here or common knowledge:\n" + facts.strip())
+        return head + (("\n\n" + context) if context else "")
+
+    def with_genre(self, request, context=""):
+        """(request, context): the context with the genre's text first, when a genre is named (the setting, or
+        `#genre=` in the request, which leaves the request); the name is kept in the settings, so the cast
+        records it."""
+        try:
+            name, request = genres.wanted(request, self.s.get("genre"))
+        except ValueError as e:
+            raise CastError(str(e))
+        if not name:
+            return request, context
+        self.s["genre"] = name
+        self.say("   genre: %s" % name)
+        return request, genres.context(name, self.s.get("ctx"), context)
 
     def revise_page(self, request, rec, text, k, instruction, instructions=(), context=""):
         """A new version of a drawcast of several pages with page k revised (its plan changed as asked); the
@@ -1827,12 +2206,13 @@ def audit_paths(paths, skill=None):
 
 
 def settings_from(a):
-    return {"model": a.model, "fixer": a.fixer, "planner": a.planner, "router": a.router, "host": a.host,
+    return {"model": a.model, "fixer": a.fixer, "planner": a.planner, "research": a.research, "router": a.router,
+            "host": a.host, "form": a.form, "prompt": a.prompt,
             "ctx": a.ctx, "tries": a.tries, "template": a.template, "shortlist": a.shortlist, "lines": a.lines,
             "no_plan": a.no_plan, "full": a.full, "think": None if a.think is None else a.think == "on",
             "pipeline": a.pipeline, "examples": a.examples, "examples_from": a.examples_from or a.out,
             "judge": a.judge_mode, "judge_model": a.judge_model, "judge_think": not a.judge_no_think,
-            "pages": a.pages, "local_only": a.local_only,
+            "pages": a.pages, "local_only": a.local_only, "genre": a.genre,
             "max_cost": None if a.max_cost is not None and a.max_cost < 0 else a.max_cost}
 
 
@@ -1870,7 +2250,9 @@ def report(result, folder, a):
 
 def arg_defaults(s):
     """The command line's defaults from resolved settings (a profile's), so a flag given still wins."""
-    d = {k: s.get(k) for k in ("model", "fixer", "planner", "router", "host", "ctx", "tries", "template",
+    d = {k: s.get(k) for k in ("model", "fixer", "planner", "research", "form", "prompt", "router", "host", "ctx",
+                               "tries",
+                               "template",
                                "shortlist", "lines", "no_plan", "full", "pipeline", "examples", "judge_model",
                                "pages", "local_only")}
     d.update(think=None if s.get("think") is None else ("on" if s["think"] else "off"), judge_mode=s.get("judge"),
@@ -1899,6 +2281,21 @@ def memory_gb():
     return ram, gpu
 
 
+def auto_ctx(pipeline, memory=None):
+    """The context window this computer can afford, from the memory models can use: a GPU's own memory, else 70%
+    of a Mac's unified memory (half of a PC's RAM). Small (an 8 GB card): the old defaults, 12k for the harness
+    (12k keeps qwen3:8b wholly on the card; 16k spills ~1 GB) and 16k for classic; 16 GB or more: 32k; 48 GB or
+    more (a 64–96 GB Mac): 64k, room for long genre texts, more examples and long casts. A server with its own
+    window (Splash: --max-context) must be started with at least this much."""
+    ram, gpu = memory if memory is not None else memory_gb()
+    usable = gpu[1] if gpu else (ram * (0.7 if sys.platform == "darwin" else 0.5) if ram else None)
+    if usable and usable >= 48:
+        return 65536
+    if usable and usable >= 16:
+        return 32768
+    return 12288 if pipeline == "harness" else 16384
+
+
 def doctor(settings, info, skill=None):
     """--doctor: what this computer has, which profile it gets, and whether everything the lab uses is here."""
     ok = True
@@ -1907,24 +2304,28 @@ def doctor(settings, info, skill=None):
                                      ", %.0f GB RAM" % ram if ram else "", ", %s %.0f GB" % gpu if gpu else ""))
     usable = gpu[1] if gpu else (ram * 0.7 if ram and sys.platform == "darwin" else None)
     if usable:
-        print("  memory for models: about %.0f GB (%s)" % (usable, "the GPU's" if gpu else "70%% of the unified memory"))
+        print("  memory for models: about %.0f GB (%s)" % (usable, "the GPU's" if gpu else "70% of the unified memory"))
     print("Profile: %s (%s)%s" % (info["profile"] or "none: the built-in defaults", info["how"],
                                   "; machine %s, strategy %s" % (info["machine"], info["strategy"]) if info["profile"] else ""))
     print("  files: %s" % (", ".join(info["files"]) or "none found"))
     if info["unknown"]:
         print("  ! settings no one reads (typos?): %s" % ", ".join(info["unknown"]))
-    ctx = settings["ctx"] or (12288 if settings["pipeline"] == "harness" else 16384)
+    ctx = settings["ctx"] if settings["ctx"] and settings["ctx"] != "auto" else auto_ctx(settings["pipeline"], (ram, gpu))
     print("  model %s · planner %s · judge %s · %s · ctx %s · examples %s · judge %s · pages %s · timeout %ss" % (
         settings["model"], settings["planner"] or "=model", settings["judge_model"] or "=model", settings["pipeline"],
         ctx, settings["examples"], settings["judge"], settings["pages"], settings.get("timeout")))
     ai = Ollama(settings["host"], ctx, None, timeout=30)
     try:
-        installed = {m["name"]: m for m in ai.get("/api/tags").get("models") or []}
-        print("Ollama %s at %s: %d models" % (ai.version() or "?", settings["host"], len(installed)))
+        if ai.openai:
+            installed = {name: {} for name in ai.models()}
+            print("OpenAI-style server at %s: %s" % (ai.host, ", ".join(installed) or "no models"))
+        else:
+            installed = {m["name"]: m for m in ai.get("/api/tags").get("models") or []}
+            print("Ollama %s at %s: %d models" % (ai.version() or "?", settings["host"], len(installed)))
     except CastError as e:
-        print("Ollama: ! %s" % e)
+        print("%s: ! %s" % ("Model server" if ai.openai else "Ollama", e))
         installed, ok = {}, False
-    for name, m in sorted(installed.items()):
+    for name, m in sorted(installed.items()) if not ai.openai else ():
         try:
             show = ai.post("/api/show", {"model": name}, timeout=30)
         except (CastError, urllib.error.URLError, ValueError):
@@ -1934,13 +2335,13 @@ def doctor(settings, info, skill=None):
         flag = "  ! larger than the memory for models" if usable and size > usable * 0.85 else ""
         print("  %-26s %5.1f GB  %s%s%s" % (name, size, ", ".join(show.get("capabilities") or []) or "-",
                                            "  (context up to %d)" % limit if limit else "", flag))
-    wanted = {settings[k] for k in ("model", "planner", "fixer", "judge_model", "router") if settings.get(k)}
+    wanted = {settings[k] for k in ("model", "planner", "fixer", "judge_model", "router", "research") if settings.get(k)}
     for m in sorted(wanted):
         if not is_claude(m) and installed and m not in installed and m + ":latest" not in installed:
-            print("  ! %s is not installed: ollama pull %s" % (m, m))
+            print("  ! %s is not %s" % (m, "served there" if ai.openai else "installed: ollama pull " + m))
             ok = False
     try:
-        for m in ai.get("/api/ps").get("models") or []:
+        for m in ai.get("/api/ps").get("models") or [] if not ai.openai else ():
             size, vram = m.get("size") or 0, m.get("size_vram") or 0
             print("  loaded now: %s, %.1f GB%s" % (m.get("name"), size / 1e9, "" if vram >= size * 0.95 else
                                                    ", ! %.1f GB outside the GPU" % ((size - vram) / 1e9)))
@@ -1975,11 +2376,21 @@ def main():
     ap.add_argument("--model", default=DEFAULTS["model"])
     ap.add_argument("--fixer", help="model for the repair rounds (default: --model)")
     ap.add_argument("--planner", help="model for the plan and the course outline (default: --model)")
+    ap.add_argument("--research", help="a fact sheet before the plan: a claude-… model searches the web for it "
+                                       "(about $0.05–0.30 a cast); a local model writes what it knows (default: none)")
     ap.add_argument("--router", help="a decision model that chooses the template, e.g. tev1:4b (/v1/systemone)")
     ap.add_argument("--host", default=DEFAULTS["host"])
-    ap.add_argument("--ctx", type=int, help="context window in tokens (default 16384; 12288 with --pipeline harness)")
+    ap.add_argument("--ctx", type=lambda v: v if v == "auto" else int(v), help="context window in tokens (default: from this computer's memory, "
+                                            "12288 on an 8 GB card up to 65536 on a 64 GB+ Mac; 'auto' says so)")
     ap.add_argument("--tries", type=int, default=4, help="repair rounds after the first draft (default 4)")
     ap.add_argument("--template", help="use this template (or 'none'), skipping the choice")
+    ap.add_argument("--prompt", help="a prompt pack (prompts/<name>/): a short specialised prompt that replaces the "
+                                     "general one, e.g. economics; `#prompt=NAME` in the request does the same")
+    ap.add_argument("--form", choices=["lesson", "explain"],
+                    help="lesson: a language lesson (words, examples, a dialogue, a test; lesson.py); explain: the "
+                         "explainer. Default: a lesson for a *-lesson genre, else explain")
+    ap.add_argument("--genre", help="make it in this genre (genres/<name>/genre.md); `#genre=NAME` in the request "
+                                    "does the same. --genre list: the genres found")
     ap.add_argument("--shortlist", type=int, default=0, help="offer only the N best keyword matches (default: all "
                     "templates, ~4k tokens)")
     ap.add_argument("--pages", default=DEFAULTS["pages"],
@@ -2030,6 +2441,10 @@ def main():
 
     say = (lambda m: None) if a.quiet else (lambda m: print(m, file=sys.stderr))
     settings = {**{k: v for k, v in resolved.items() if k in DEFAULTS}, **settings_from(a)}
+    if a.genre == "list":
+        for g in genres.available():
+            print("%-20s %s — %s" % (g["name"], g["title"], g["line"]))
+        return 0
     if a.doctor:
         return doctor({**resolved, **settings}, info, a.skill)
     if info["profile"] and not a.quiet:

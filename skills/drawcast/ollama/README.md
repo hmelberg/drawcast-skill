@@ -73,9 +73,13 @@ Useful options:
 
 - `--ctx 16384`: the context window. Ollama's own default is much smaller and
   cuts long prompts without telling you, so the script always sets it. The
-  script warns you if a prompt fills the window. The default is 16384 for
-  classic and 12288 for the harness: on the 8 GB RTX 2070, 12k is the most
-  that keeps qwen3:8b wholly on the GPU (16k spills about 1 GB to the CPU).
+  script warns you if a prompt fills the window. The default (`auto`) comes
+  from this computer's memory for models (a GPU's own, else 70% of a Mac's
+  unified memory): under 16 GB, 12288 for the harness (on the 8 GB RTX 2070,
+  the most that keeps qwen3:8b wholly on the GPU) and 16384 for classic;
+  16 GB or more, 32768; 48 GB or more (a 64–96 GB Mac), 65536. `--doctor`
+  shows what it picks. A server with its own window (Splash's
+  `--max-context`) must be started with at least as much.
 - `--pipeline harness`: small steps, Python builds the cast (below).
 - `--full`: adds the full storyline and rule card, about 10k tokens more. Use
   it with `--ctx 32768`.
@@ -161,6 +165,16 @@ Cheaper choices are `claude-sonnet-5-5` and `claude-haiku-5-5`; the lab offers e
   (the judge's second opinion). Opus, Sonnet 5.5 and Fable calls carry the server-side refusal fallback
   (`fallbacks: "default"`): a declined request is run again on another model instead of stopping.
 
+- **Research:** `--research claude-opus-5-5` (setting `research`) writes a fact sheet before the plan: Claude
+  searches the web (Anthropic's web search tool; about 8 searches and $0.30–0.40 a cast with Opus) and lists
+  each fact with its source; the plan, the page outline and the story see it. A local model in the role writes
+  the sheet from what it knows (no web). Off by default. Most useful for history and anything with names,
+  dates and numbers; little for a language lesson.
+
+Every role is the author's choice, and none is Claude unless named: pure local is the default. A mix that
+worked on the 2026-11-17 comparison: `--research claude-opus-5-5 --planner claude-opus-5-5` with the local
+model drawing and voicing.
+
 The test: `topics.txt` three ways, tagged (local only; Claude plans and judges, local writes; Claude only),
 rated in the lab, with time and cost in RESULTS.md.
 
@@ -183,6 +197,28 @@ that page and make a new version of the whole drawcast, and **Rewrite** plans al
 
 In a course, each lecture is planned the same way; a lecture's own `#parts=N` (written in what it covers)
 becomes its tag in `course.md`.
+
+## Genres
+
+A genre is a named kind of drawcast (a language lesson, a painting short …): a folder with a `genre.md`, a few
+drawcasts to follow and a short text on what makes one good (`genres/README.md` in the repo). Choose one with
+`--genre NAME`, `#genre=NAME` in the request, or the lab's **Genre** menu; `--genre list` shows the genres
+found (the repo's `genres/`, then your own in `~/code/casts/genres/`). Without a genre nothing changes.
+
+With a genre, its text (without the examples' list) leads the plan's context, cut to fit the context window
+(about 2,400 characters at 12k tokens or less, 6,000 to 32k, 24,000 above, which is every genre whole):
+`genre.md` puts its core rules first.
+
+**The lesson form.** A genre named `*-lesson` (chinese-lesson, russian-lesson), or `--form lesson`, makes a
+language lesson instead of an explainer (`lesson.py`): three steps under a schema (the plan: title, scene, the
+point, the words, example sentences, a dialogue; the narration; the questions) and Python builds the cast in
+the skill's lesson order: the words drawn one by one on a word board, the examples row by row, the dialogue
+turn by turn with practice, one listening question, a test of five with a say-it, the score. The people come
+from the course header (`people/<id>: name · label · icon … · voice …`) or the plan; the language from
+`learn:` or the genre. `--lines` sets its size (words, turns, examples and teaching lines grow with it). A
+lesson is one page. `--form explain` makes an explainer even in a lesson genre. The cast
+records the genre in its settings, a revision keeps it, and the harness's examples come from casts of the same
+genre first (rated 4–5, same template), then the rest.
 
 ## Courses
 

@@ -72,6 +72,12 @@
        "type": "number",
        "minimum": 0,
        "maximum": 1
+      },
+      "dash": {
+       "type": "boolean"
+      },
+      "labels": {
+       "type": "boolean"
       }
      },
      "additionalProperties": false
@@ -622,6 +628,13 @@
    "description": "Scene template parameters, per the catalog's parameter schema. A value may be a \"{codeId.variable}\" token naming a code element's script variable (or \"{codeId.df.column}\" for a DataFrame column) — the app substitutes the harvested value before drawing. Any template also takes \"box\": a region name — \"left\", \"right\", \"top\", \"bottom\" or \"full\" — that puts the whole figure in that part of the canvas so a code panel, an equation or a table can have the rest; or {x, y, w, h} in canvas units. Give it only when something else shares the page, and prefer the names.",
    "additionalProperties": true
   },
+  "bind_params": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "With a template and vars: params computed from the vars, as an element's bind — {\"values.1\": \"prem/10\"} redraws bar 2 as prem moves (animate the var, or an explore names it). The written param is the start."
+  },
   "domain": {
    "type": "object",
    "description": "Domain coordinate ranges for quantitative diagrams, e.g. {\"x\": [0, 1000], \"y\": [0, 50]} for quantity/price. Curve exprs and point coordinates are in these units.",
@@ -679,10 +692,64 @@
        ]
       }
      ],
-     "description": "Where the chart sits: \"auto\" takes all the page your own drawing (shapes, paths, texts with x/y) leaves free — the choice beside a drawing of the thing it measures; or a region (\"left\", …) or {x, y, w, h}. Default: the whole page."
+     "description": "Where the chart sits: \"auto\" takes all the page your own drawing (shapes, paths, texts with x/y) leaves free — the choice beside a drawing of the thing it measures; or a region (\"left\", …) or {x, y, w, h} (y up, the bottom edge): the room with the axes' margins — the data area is x+70…x+w−20 across, y+60…y+h−25 up. Default: the whole page."
     }
    },
    "additionalProperties": false
+  },
+  "plots": {
+   "type": "object",
+   "description": "More plots: {\"loss\": {\"x\": [0, 3], \"y\": [0, 120], \"place\": \"below\"}} (place: share 0.4 of the domain's room; or box); elements say on: \"loss\"; clip: false.",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "x": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "y": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+     },
+     "place": {
+      "type": "string",
+      "enum": [
+       "below",
+       "above",
+       "beside"
+      ]
+     },
+     "share": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "0.15–0.7, or an expression of the vars (0–0.7; 0: no room) an animate grows."
+     },
+     "box": {
+      "type": [
+       "string",
+       "object"
+      ]
+     },
+     "clip": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ],
+    "additionalProperties": false
+   }
   },
   "vars": {
    "type": "object",
@@ -717,13 +784,16 @@
        },
        "fixed": {
         "type": "boolean"
+       },
+       "label": {
+        "type": "string"
        }
       },
       "additionalProperties": false
      }
     ]
    },
-   "description": "Named numbers, e.g. {\"f\": 1}: curve expr reads them (\"sin(f*x)\"), bind computes fields from them, drawn text shows {f}, animate sweeps them. Never named x or like a function. {f} in a math tex is live: the paused viewer drags or types it. Object form {value, min, max, step, decimals, color, fixed: true}, or {expr: \"a*b\"} computed from earlier vars."
+   "description": "Named numbers, e.g. {\"f\": 1}: curve expr reads them (\"sin(f*x)\"), bind computes fields from them, drawn text shows {f}, animate sweeps them. Never named x or like a function (e may be: it then hides Euler’s e). {f} in a math tex is live: the paused viewer drags or types it. Object form {value, min, max, step, decimals, color, fixed: true, label: \"Premium ($)\"}, or {expr: \"a*b\"} computed from earlier vars. An explore naming a var with min and max ({\"explore\": {\"params\": [\"prem\"]}}) gives it a slider, called by its label."
   },
   "adjust": {
    "type": "object",
@@ -754,6 +824,16 @@
     "type": "string"
    },
    "description": "The element `details` for ids that are not your own elements — a TEMPLATE's parts: {\"demand_curve\": \"Here demand is $Q = 100 - 2P$ …\"}."
+  },
+  "takeaways": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 3,
+   "items": {
+    "type": "string",
+    "maxLength": 40
+   },
+   "description": "The lecture's recap, one to three lines of at most 40 characters: drawn big after the last question (one per spoken line, or draw takeaway_1… yourself) and repeated on the course end page. $…$ is typeset — in your own takeaway_N text elements too."
   },
   "sources": {
    "type": "array",
@@ -896,6 +976,7 @@
        "measure",
        "ellipse",
        "line",
+       "tangent",
        "group",
        "math",
        "image",
@@ -915,7 +996,9 @@
        "spine",
        "timeline",
        "pinboard",
-       "figure"
+       "figure",
+       "matrix",
+       "cobweb"
       ]
      },
      "aspect": {
@@ -928,7 +1011,7 @@
       "description": "figure (written by Change the shape): fit its whole frame."
      },
      "box": {
-      "description": "figure: where it goes — a region (left, right, top, bottom, full) or {x, y, w, h}; default the content area. Scaled evenly to fit, never stretched.",
+      "description": "figure: where it goes — a region (left, right, top, bottom, full) or {x, y, w, h}; default the content area. Scaled evenly to fit, never stretched. matrix: the table, labels in (data: true: domain units).",
       "oneOf": [
        {
         "type": "string"
@@ -969,6 +1052,28 @@
       ],
       "description": "axes: they cross at 0 when the domain contains it (default \"origin\"); \"corner\" keeps them at the plot's bottom-left."
      },
+     "on": {
+      "type": "string",
+      "description": "A plots id: drawn on that plot."
+     },
+     "x_equals": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "curve: upright line x = c (number or expression); y_from/y_to."
+     },
+     "y_from": {
+      "type": "number"
+     },
+     "y_to": {
+      "type": "number"
+     },
+     "half_length": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "tangent: of a curve, at a point id or x (expression); canvas units each side (110); label true or \"slope {slope:1}\"."
+     },
      "direction": {
       "type": "string",
       "enum": [
@@ -999,7 +1104,7 @@
      },
      "expr": {
       "type": "string",
-      "description": "curve: explicit function of x over the domain, e.g. \"100 - 0.5*x\". Use instead of direction/curvature when you know the function."
+      "description": "curve: explicit function of x over the domain, e.g. \"100 - 0.5*x\"; a jump (\"x < m ? 1 : 5\", step(x - 2)) is drawn broken. Use instead of direction/curvature when you know the function."
      },
      "x_from": {
       "type": [
@@ -1025,9 +1130,15 @@
       },
       "description": "curve/region: end of the x interval. region: {\"ref\": \"eq\"} shades up to that point wherever it stands."
      },
+     "samples": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 2000,
+      "description": "curve with expr: how many points it is drawn from (default 60, more where it oscillates) — 400 for a staircase (floor, round) whose risers should stand upright."
+     },
      "x_expr": {
       "type": "string",
-      "description": "curve: parametric x(t) — use with y_expr instead of expr, e.g. \"cos(t)\" for a circle."
+      "description": "curve: parametric x(t) — use with y_expr instead of expr, e.g. \"cos(t)\" for a circle. Clipped to the plot like any curve; bounds a region when it has one y per x."
      },
      "y_expr": {
       "type": "string",
@@ -1068,7 +1179,7 @@
           },
           "minItems": 2,
           "maxItems": 2,
-          "description": "point/angle: [x, y] in canvas units even on a page with a domain."
+          "description": "[x, y] in canvas units even on a page with a domain (a point, an icon, a text …)."
          },
          "intersection_of": {
           "type": "array",
@@ -1076,6 +1187,24 @@
            "type": "string"
           },
           "description": "Two curve ids (your own or a scene template's); the point is their intersection."
+         },
+         "nth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "intersection_of: the nth crossing along the first curve."
+         },
+         "near": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "intersection_of: the crossing nearest [x, y]."
+         },
+         "near_x": {
+          "type": "number",
+          "description": "intersection_of: the crossing nearest this x."
          },
          "on": {
           "type": "string",
@@ -1182,7 +1311,7 @@
      },
      "anchor": {
       "type": "string",
-      "description": "With at: which of THIS element's anchors lands there (default opposite of at.side, else center)."
+      "description": "With at: which of THIS element's anchors lands there (default opposite of at.side, else center). A text placed at a point (x, y or at: {data}): \"left\" puts its left edge there, its rows starting at it; \"right\" its right edge."
      },
      "from": {
       "oneOf": [
@@ -1305,6 +1434,20 @@
       "type": "string",
       "description": "label: id of the element this label belongs to. The renderer places it (collision-avoiding)."
      },
+     "keep_side": {
+      "oneOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string",
+        "enum": [
+         "first"
+        ]
+       }
+      ],
+      "description": "label: true — never another side than `side` (a text label; a tex label still steps off ink); \"first\" (text or tex) — the side it takes where it is first drawn (`side` if that is free there, else the nearest free one), kept while its line or point moves: no jumping sides, no landing on ink at the start."
+     },
      "side": {
       "type": "string",
       "enum": [
@@ -1317,7 +1460,7 @@
        "below-left",
        "below-right"
       ],
-      "description": "label: preferred side relative to the attached element. The collision solver may move it. measure: left/right of the segment's direction (default: away from the measured element)."
+      "description": "label: preferred side relative to the attached element. The collision solver may move it — avoiding only ink that is on screen with it at some time (keep_side \"first\": a side that holds while things move). measure: left/right of the segment's direction (default: away from the measured element)."
      },
      "href": {
       "type": "string",
@@ -1595,7 +1738,7 @@
       "items": {
        "type": "string"
       },
-      "description": "region: two curve ids — your own curves OR a scene template's (e.g. demand_curve/supply_curve/ceiling_line in supply_demand, curve_<id> in qaly_profiles); the region is shaded between them (use x_from/x_to to limit; 0–100 axis units when no domain is declared)."
+      "description": "region: two curve ids — your own curves OR a scene template's (e.g. demand_curve/supply_curve/ceiling_line in supply_demand, curve_<id> in qaly_profiles); the region is shaded between them (use x_from/x_to to limit; 0–100 axis units when no domain is declared). cobweb: [demand, supply] curves (P = f(Q)): the market cobweb, P_k off demand, Q_{k+1} off supply at P_k. Either may be parametric — x = g(y) is a curve with x_expr \"g(t)\", y_expr \"t\", t_from/t_to the y range."
      },
      "target": {
       "type": "array",
@@ -1658,6 +1801,57 @@
      "data": {
       "type": "boolean",
       "description": "path/polygon: the points are in DATA units (the page's domain, or a template's own axes) — an overlay that lands on the chart it annotates."
+     },
+     "payoffs": {
+      "type": "array",
+      "description": "matrix: a GAME, [row][col] = [row player's, column player's payoff], numbers or var expressions; it underlines best replies and shades pure equilibria itself, live. Parts <id>_r1c2 (_1, _2 its payoffs), <id>_r1, <id>_c2, <id>_best1 / _best2 (<id>_best1_r2c1), <id>_eq (<id>_eq_r2c2), <id>_rh1, <id>_ch1, <id>_player1; drawing <id> skips a kind drawn by parts."
+     },
+     "cells": {
+      "type": "array",
+      "description": "matrix: a plain table instead: numbers, \"$TeX$\" or words; {expr} live."
+     },
+     "row_labels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "matrix"
+     },
+     "col_labels": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "matrix"
+     },
+     "players": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "matrix: row and column player."
+     },
+     "solve": {
+      "type": "boolean",
+      "description": "matrix: false: no marks."
+     },
+     "f": {
+      "type": "string",
+      "description": "cobweb: x_{k+1} = f(x_k) in x and vars: the staircase to y = x, live, drawn step by step (<id>_1…), stopping at convergence or the edge; plot \"time\": dots (k, x_k) over x_from–x_to."
+     },
+     "x0": {
+      "type": [
+       "number",
+       "string"
+      ],
+      "description": "cobweb: the start (with between: Q_0)."
+     },
+     "plot": {
+      "type": "string",
+      "enum": [
+       "stairs",
+       "time"
+      ]
      },
      "closed": {
       "type": "boolean",
@@ -1734,7 +1928,7 @@
      "head_size": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "table: the header row's size (default 0.8 × font_size)."
+      "description": "table: the header row's size (default 0.8 × font_size). matrix: labels'."
      },
      "head_color": {
       "type": "string",
@@ -1825,6 +2019,20 @@
      "tex": {
       "type": "string",
       "description": "math: LaTeX, drawn as handwriting; {v} writes var v's value, live (an argument needs {{v}}: \\frac{{B}}{…}, ^{{t}}). label: LaTeX instead of text."
+     },
+     "piece_colors": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "description": "pieces: a fill colour per piece, in piece order (a grid: row by row from the top left), null or \"\" for none, pieces past the list keep style.fill — a board coloured cell by cell (at most 256). Each piece's colour comes with it: draw [\"<id>\"] colours them all at once, draw [\"<id>_1\"], [\"<id>_2\"], … one by one. Flat fill at opacity 0.85 (style.opacity to change; fill_style hatch for the sketchy hatch)."
      },
      "gaps": {
       "type": "array",
@@ -2048,7 +2256,14 @@
        "top",
        "left"
       ],
-      "description": "node rect/cards: the icon over the text (top) or beside it (left; a match's default)."
+      "description": "node rect/cards: the icon over the text (top) or beside it (left; the default in a match and a rank column)."
+     },
+     "rank_room": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "internal: never write it."
      },
      "flip": {
       "type": "boolean",
@@ -2134,7 +2349,7 @@
      },
      "font_size": {
       "type": "number",
-      "description": "text: font size, logical units (≥ 14; default 26). node: text size (24; a text-fitted box grows). scale: numbers (22)."
+      "description": "text: font size, logical units (≥ 14; default 26). node: text size (24; a text-fitted box grows). scale: numbers (22). matrix: cells'."
      },
      "start": {
       "type": "number",
@@ -2177,7 +2392,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 128,
-      "description": "pieces: how many pieces to cut — e.g. 12 sectors of a circle, 4 strips of a rectangle, or the COLUMNS of a grid (rows in `rows`; n: 1 with rows: 4 gives four horizontal bands). Each becomes its own element <id>_1 … <id>_n that move, arrange and highlight can name; `draw: [\"<id>\"]` draws them all."
+      "description": "pieces: how many pieces to cut — e.g. 12 sectors of a circle, 4 strips of a rectangle, or the COLUMNS of a grid (rows in `rows`; n: 1 with rows: 4 gives four horizontal bands). Each becomes its own element <id>_1 … <id>_n that move, arrange and highlight can name; `draw: [\"<id>\"]` draws them all. cobweb: steps (8)."
      },
      "rows": {
       "anyOf": [
@@ -2439,7 +2654,7 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 4,
-      "description": "measure: decimals shown (default 0 when the value is 100 or more, else 1)."
+      "description": "measure: decimals shown (default 0 when the value is 100 or more, else 1). matrix too."
      },
      "offset": {
       "type": "number",
@@ -2762,6 +2977,16 @@
        "credit": {
         "type": "string",
         "maxLength": 80
+       },
+       "died": {
+        "type": "integer"
+       },
+       "artwork": {
+        "type": "boolean"
+       },
+       "exception": {
+        "type": "string",
+        "maxLength": 80
        }
       },
       "description": "image: what the picture IS, from its file's own record (copy VERBATIM if present; never guess): date and place make its caption, licence and credit its line in the Sources corner."
@@ -2794,7 +3019,7 @@
      },
      "code": {
       "type": "string",
-      "description": "code: the script, one newline-separated string. It EXECUTES for real in the viewer's browser at figure-preparation time, so keep it short (≤ ~14 lines), deterministic (SEED any randomness), print() exactly the numbers the narration mentions, and end with at most ONE plot — matplotlib, or plotly express left in a variable (fig = px.bar(...)); packages auto-install (numpy/pandas/matplotlib ship with the runtime; pure-Python PyPI packages like plotly install on demand). Each line becomes a drawable `<id>_line_1` … `<id>_line_N` and the whole output panel is `<id>_out` — reveal lines with draw on their own narration beats, then draw the output. A script can also FEED a template: any params value written as \"{<this id>.<variable>}\" is replaced by that variable after the run (lists, numbers, dicts, a DataFrame as {columns, rows}); with show: \"none\" the element draws nothing and only supplies data."
+      "description": "code: the script, one newline-separated string. It EXECUTES for real in the viewer's browser at figure-preparation time, so keep it short (≤ ~14 lines), deterministic (SEED any randomness), print() (or end on, as a bare last expression) exactly the numbers the narration mentions, and end with at most ONE plot — matplotlib, or plotly express left in a variable (fig = px.bar(...)); packages auto-install (numpy/pandas/matplotlib ship with the runtime; pure-Python PyPI packages like plotly install on demand). Each line becomes a drawable `<id>_line_1` … `<id>_line_N` and the whole output panel is `<id>_out` — reveal lines with draw on their own narration beats, then draw the output. A script can also FEED a template: any params value written as \"{<this id>.<variable>}\" is replaced by that variable after the run (lists, numbers, dicts, a DataFrame as {columns, rows}); with show: \"none\" the element draws nothing and only supplies data. In a book, `::: code <id>` in a write sets the script in the text column instead: the figure draws its output, and drawing or highlighting <id>_line_N / <id>_mark_K acts on the column's lines; a `::: notebook` cell has its code and output both in the column."
      },
      "show": {
       "type": "string",
@@ -2887,6 +3112,22 @@
       },
       "description": "code: pen passes over the script, each its OWN beat `<id>_mark_1`, `<id>_mark_2`, … drawn in the order written — so a line of narration can say \"and this is where the seed goes in\" while the marker travels across exactly that phrase. Each item is a VERBATIM piece of a drawn line: a whole line, or just the part you are talking about (`\"rng.default_rng(7)\"`). A plain string is the yellow highlighter; `{\"text\": \"...\", \"kind\": \"strike\"}` crosses it out and `\"underline\"` underlines it. The text must sit on ONE line as one piece (a wrapped line is two rows on screen); the first occurrence wins, so write more of the line when a short phrase repeats. Draw them like any other id: {\"draw\": [\"sim_mark_1\"], \"speak\": \"…\"} — and erase to take the pen off again."
      },
+     "expect": {
+      "type": "string",
+      "enum": [
+       "error"
+      ],
+      "description": "code: \"error\" marks a script that is MEANT to fail — a lesson about reading an error (a missing column, a typo, a wrong type). Its error is drawn in red in `<id>_out`, under whatever it printed before failing, line by line as the console shows it (Python: the script's own traceback lines and the error); a run that SUCCEEDS is then the mistake. Leave it off every script that should work."
+     },
+     "plot_size": {
+      "type": "string",
+      "pattern": "^\\d{2,4}x\\d{2,4}$",
+      "description": "code: the plot's size in pixels, \"WxH\" (e.g. \"800x900\" for a tall plot); default 1000x640."
+     },
+     "fresh": {
+      "type": "boolean",
+      "description": "code: true runs this script in a clean interpreter of its own. By default every python and every r script of a drawcast shares ONE namespace per language, like a notebook's cells, in order (parts in playlist order, then elements as written): part 1 can load data into `d` and part 2 fit a model on `d` without loading it again. A fresh script sees nothing earlier scripts made and leaves nothing for later ones. brython, microdata and basic scripts always run fresh."
+     },
      "code_result": {
       "type": "string",
       "description": "code: machine-written execution result (copy VERBATIM if present; never write, edit, or invent it)."
@@ -2903,9 +3144,19 @@
       },
       "description": "code: names of variables the viewer may change from the ⊕ tray. Each is born ONCE in the script as a control literal — a range tuple (min, max) or (min, max, step) becomes a slider (integers when written without decimal points), a list of strings a choice row, True/False a switch, a string a text field, a bare number a number field (never a guessed range) — or as Slider(1, 50, default=10, label=\"Cycles\") / Choice(\"a\", \"b\") / Toggle(False) / Text(\"x\") / Number(3) / Button(\"Roll again\") when a label or default is wanted. The default (midpoint of a range) is what the movie shows. Prefer controls to an explore beat that tells the viewer to edit the script."
      },
+     "control_size": {
+      "type": "number",
+      "minimum": 12,
+      "maximum": 40,
+      "description": "code with pane: controls: the knobs' text size (default the code's font_size, 17) — larger knobs without larger code."
+     },
      "autorun": {
       "type": "boolean",
       "description": "code: re-run the script on every control change (default true); false shows a Run button in the tray instead."
+     },
+     "divider": {
+      "type": "boolean",
+      "description": "code: a thin grey line between the script and its output or a neighbour beside it (default true); false leaves it out."
      },
      "pane": {
       "type": "string",
@@ -3211,7 +3462,7 @@
        "side",
        "rise"
       ],
-      "description": "cards: rank — a row (default) or a column (longer names); sort, select, deck — drop (default: the cards above the boxes; y is the top of the cards), side (the cards a column on the left, the boxes right; up to 8 cards) or rise (the boxes above the cards; y is the boxes' top)."
+      "description": "cards: rank — a column (default) or a row (arrange: \"row\"); sort, select, deck — drop (default: the cards above the boxes; y is the top of the cards), side (the cards a column on the left, the boxes right; up to 8 cards) or rise (the boxes above the cards; y is the boxes' top)."
      },
      "along": {
       "type": "string",
@@ -3305,7 +3556,7 @@
       "description": "sequence: false keeps the row at the top when <id>_strip is drawn (default: it comes to the middle, larger)."
      },
      "ticks": {
-      "description": "scale: tick intervals (default 5). axes: true (round numbers from the domain) or per axis {\"x\": [1600, 1800], \"y\": true}.",
+      "description": "scale: tick intervals (default 5). axes: true (round numbers from the domain) or per axis {\"x\": [1600, 1800], \"y\": true}; or {\"at\": \"Qs\", \"label\": \"Q*\"}. A tick number you also write yourself (a text or math with the same words at that tick) is drawn once: yours.",
       "oneOf": [
        {
         "type": "integer",
@@ -3324,7 +3575,10 @@
            "array"
           ],
           "items": {
-           "type": "number"
+           "type": [
+            "number",
+            "object"
+           ]
           }
          },
          "y": {
@@ -3333,7 +3587,10 @@
            "array"
           ],
           "items": {
-           "type": "number"
+           "type": [
+            "number",
+            "object"
+           ]
           }
          }
         },
@@ -3710,7 +3967,34 @@
       "additionalProperties": {
        "type": "string"
       },
-      "description": "Numeric fields computed from vars: {\"end\": \"30 + 60*f\", \"at.x\": \"t\"} — a field or a dot path to a number; the written value is the start."
+      "description": "Numeric fields computed from vars: {\"end\": \"30 + 60*f\", \"at.x\": \"t\", \"points.1.0\": \"q\"} — a field or a dot path to a number; the written value is the start. at.x / at.y also bind at: {data: [x, y]} (or canvas) — a math label can follow a moving dot. Expressions take < <= > >= == != (1 or 0), && || !, c ? a : b, step(x): {\"style.opacity\": \"m >= 2 ? 1 : 0\"} (opacity needs no start)."
+     },
+     "drag": {
+      "type": "string",
+      "description": "point: the live var (min/max) the viewer sets by dragging it — along its curve with \"bind\": {\"at.x\": \"<var>\"} and at.on, or up and down at {x, on} when the var lifts that curve or with \"bind\": {\"at.y\": \"2*<var>\"}; text {<var>:1} reads it live. curve: a var its expr is linear in (\"a - b*x\"); the viewer pulls the curve itself."
+     },
+     "switch": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+       "type": "object",
+       "properties": {
+        "if": {
+         "type": "string"
+        },
+        "text": {
+         "type": "string"
+        },
+        "color": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "if"
+       ],
+       "additionalProperties": false
+      },
+      "description": "text / label: words that follow the vars — [{\"if\": \"p*B > C\", \"text\": \"Vote\", \"color\": \"green\"}]; the first case that holds gives the text and colour, none: the element's own text. One element instead of two texts with bound opacity."
      },
      "style": {
       "type": "object",
@@ -3805,6 +4089,49 @@
       "type": "string",
       "description": "Narration sentence, spoken aloud and shown as a caption. Alongside an action verb it narrates that action simultaneously (the preferred style: {\"draw\": [\"supply\"], \"speak\": \"This is the supply curve.\"}). Alone, it is a standalone narration line. A word in ANOTHER language is marked [de:ich] or [french:c'est la vie] — code or English name, or a full locale ([cs-CZ:ahoj]) for a language outside that list — and is then spoken by a voice of that language; the caption shows just the word."
      },
+     "say_by": {
+      "type": "object",
+      "description": "A line picked by a stored answer, e.g. {\"ask\": \"guess\", \"lines\": {\"A\": \"…\", \"other\": \"…\", \"skipped\": \"…\"}} (keys: option letter, words, \"<10\", right/wrong). Alone, or narrating an action as speak does ({\"draw\": [\"fit\"], \"say_by\": …}); no cue on it, and no (@…@) action inside a line. A command right after it with a cue (and no speak) runs inside the picked line.",
+      "properties": {
+       "ask": {
+        "type": "string"
+       },
+       "lines": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "ask",
+       "lines"
+      ]
+     },
+     "recall": {
+      "type": "object",
+      "description": "\"Your guess: …\" from a stored answer: in the column, or on a text (on: id).",
+      "properties": {
+       "ask": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "on": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "none": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "ask"
+      ]
+     },
      "cue": {
       "type": "number",
       "minimum": 0,
@@ -3841,7 +4168,7 @@
        "b",
        "c"
       ],
-      "description": "With speak in a dialogue: which speaker reads this line — \"a\" (the lead/teacher, the default), \"b\" (the second voice) or \"c\" (a third, male). Also on a quiz/ask, speak or not: that speaker reads its question and right/wrong."
+      "description": "With speak in a dialogue: which speaker reads this line — \"a\" (the lead/teacher, the default), \"b\" (the second voice) or \"c\" (a third, male). Also on a quiz/ask COMMAND (beside quiz/ask, never inside them), speak or not: that speaker reads its question and right/wrong."
      },
      "delivery": {
       "type": "string",
@@ -3899,6 +4226,13 @@
         "type": "string",
         "description": "The question, spoken aloud and shown as the caption."
        },
+       "where": {
+        "enum": [
+         "centre",
+         "column"
+        ],
+        "description": "book: the card in the text column, or centre."
+       },
        "intro": {
         "type": "string",
         "description": "Optional spoken introduction ('Time for a quick check!'), prepended to the question line. Introduce a quiz HERE, never in a separate speak command — viewers can skip questions, and a skipped question must take its introduction with it."
@@ -3908,11 +4242,22 @@
         "items": {
          "type": "string"
         },
-        "description": "2-4 short answer options, a few words each."
+        "description": "2-4 short answer options, a few words each. $…$ is TeX; $ before a number is money; \\$ a dollar sign."
+       },
+       "choices_say": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "description": "One per choice: what it says aloud where its $TeX$ would read badly (\"\" = its own reading)."
        },
        "correct": {
         "type": "number",
         "description": "1-based index of the correct choice."
+       },
+       "judge": {
+        "const": false,
+        "description": "false = an unjudged guess: no verdict, no score; `right` is said after any choice. correct may be left out."
        },
        "right": {
         "type": "string",
@@ -3961,6 +4306,10 @@
        "id": {
         "type": "string",
         "description": "on_canvas: buttons are <id>_btn_N."
+       },
+       "stage": {
+        "const": "own",
+        "description": "on_canvas: the rest of the figure fades while the buttons stand (buttons over the figure; or move them clear with buttons_at)."
        },
        "buttons": {
         "type": "array",
@@ -4091,8 +4440,7 @@
       },
       "required": [
        "question",
-       "choices",
-       "correct"
+       "choices"
       ],
       "additionalProperties": false
      },
@@ -4138,6 +4486,17 @@
      "test": {
       "type": "string",
       "description": "With quiz, ask or flashcards: its test (\"t1\") — the card says \"Question 2 of 5\"; `results` scores the run."
+     },
+     "optional": {
+      "oneOf": [
+       {
+        "const": true
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "description": "Book only, any command: never played by the cast; a `::: launch` in the text plays its set (a string names the set)."
      },
      "flashcards": {
       "type": "object",
@@ -4462,7 +4821,7 @@
      },
      "explore": {
       "type": "object",
-      "description": "Hold the lesson for the viewer: on a `pane: controls` script the drawn knobs are live and the tray stays shut; otherwise the beat opens exactly what it names (params: those sliders in the ⊕ tray; code: the editor card on that script's drawn pane); naming nothing on a figure played ON (piano, board, draggable parts) leaves the figure live, tray shut. The authored 'now try numbers yourself' moment, placed right after a personalized reveal. On a script with controls the beat first plays a short demo of the knobs (a seeded walk, or `play`'s planned sweep) with this speak over it; the app then stops with the knobs live, the movie continues. Without controls the beat is app-only and the movie skips it, speak included.",
+      "description": "Hold the lesson for the viewer: on a `pane: controls` script the drawn knobs are live and the tray stays shut; otherwise the beat opens exactly what it names (params: those sliders in the ⊕ tray; code: the editor card on that script's drawn pane); naming nothing on a figure played ON (piano, board, draggable parts) leaves the figure live, tray shut. The authored 'now try numbers yourself' moment, placed right after a personalized reveal. On a script with controls the beat first plays a short demo of the knobs (a seeded walk, or `play`'s planned sweep) with this speak over it; the app then stops with the knobs live, the movie continues. Without controls the movie skips it, speak included, unless it has a var demo or `watch`.",
       "properties": {
        "params": {
         "type": "array",
@@ -4615,6 +4974,84 @@
          }
         ],
         "description": "The demo before the stop: omit for the seeded walk over the knobs, false for no demo, or {values, every, loop} (the run shape) for a planned sweep (unrelated to the music `play` verb)."
+       },
+       "goals": {
+        "type": "array",
+        "description": "Tasks met by the drag: [{\"when\": \"p < 4\" (or near: {var, value, tol}), \"say\": \"…\", \"do\": [{\"highlight\": \"E\"}], \"finish\": true}]. A script's slider is <codeId>_<control> (\"sim_n >= 200\"), a number it computes <codeId>_<variable> (\"sim_bias < 0.1\", after the re-run).",
+        "items": {
+         "type": "object"
+        }
+       },
+       "hint": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "object"
+         }
+        ],
+        "description": "Said after 20 s idle; or {\"say\", \"after\": s}."
+       },
+       "watch": {
+        "type": "string",
+        "description": "Said instead of the speak when nobody plays (Watch, video), over a demo: each var in params with min/max sweeps max, min, back (play: {values: {S: [5, 1]}, every: 1.2} plans it, false: none)."
+       },
+       "watch_end": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "object",
+          "additionalProperties": {
+           "type": "number"
+          }
+         }
+        ],
+        "description": "The demo ends here (or {H: 5}); the cast goes on from it."
+       },
+       "highlight": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "target": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           ]
+          },
+          "cue": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 1
+          },
+          "effect": {
+           "type": "string"
+          },
+          "part": {
+           "type": "string"
+          },
+          "color": {
+           "type": "string"
+          },
+          "duration": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "target"
+         ]
+        },
+        "description": "Highlights cued (0-1) inside the explore's own speak."
        }
       },
       "additionalProperties": false
@@ -4627,6 +5064,12 @@
       "type": "object",
       "description": "Pose a question answered by TYPING. Check mode (answer set): the typed reply is judged, with optional retry and reveal. Collect mode (store set): the reply is saved and later speak lines may use {store_name} — e.g. 'Nice to meet you, {name}'. At least one of answer/store/on is required; default is REQUIRED with store, except with `on` (the movie types it). With `on` the viewer instead GUESSES A NUMBER ON THE FIGURE (see `on`). In video export the card types its answer by itself and never waits.",
       "properties": {
+       "where": {
+        "enum": [
+         "centre",
+         "column"
+        ]
+       },
        "question": {
         "type": "string",
         "description": "The question, spoken aloud and shown over the figure. When the page heading already asks it: only the task (\"Click on the line.\")."
@@ -4853,7 +5296,11 @@
         "items": {
          "type": "string"
         },
-        "description": "chess: stepped hints, theme first, then the piece."
+        "description": "Stepped hints, one at a time. chess: theme first, then the piece. code: one comes with each wrong attempt; a Hint button shows the next."
+       },
+       "stub": {
+        "type": "string",
+        "description": "With `code`: what the editor opens with instead of the drawn script — the drawn lines plus a start on the answer (`create-dataset ` on its line, or a comment line to replace). The caret lands on the first line that differs."
        },
        "tries": {
         "type": "integer",
@@ -4879,8 +5326,11 @@
         "description": "Save the typed reply under this snake_case name; use {name} in later speak lines."
        },
        "default": {
-        "type": "string",
-        "description": "Stand-in the movie types and skip/silent use. REQUIRED with store. A guess on a line: also where it starts."
+        "type": [
+         "string",
+         "number"
+        ],
+        "description": "Stand-in the movie types and skip/silent use. REQUIRED with store. A guess on a line or a bar: also where it starts."
        },
        "required": {
         "type": "boolean",
@@ -4942,7 +5392,7 @@
        },
        "from": {
         "type": "number",
-        "description": "With `on` a line: the x value from which the viewer draws the rest of the line (default: the middle x). Before it the true line is shown."
+        "description": "With `on` a line: the x value from which the viewer draws the rest of the line (default: the middle x; an integer below every x is a 0-based position). Before it the true line is shown; a staged series may hold only the prefix in this stage's row."
        },
        "predict": {
         "type": "boolean",
@@ -5015,14 +5465,14 @@
         "items": {
          "type": "string"
         },
-        "description": "Set by the odd-one-out expansion — never write it."
+        "description": "Typed and code questions: ids drawn AS the answer is revealed (right answer, last miss or Skip) while `right` is said — for code, the corrected script and its output (the editor closes first)."
        },
        "reveal_erase": {
         "type": "array",
         "items": {
          "type": "string"
         },
-        "description": "Machine-written; never write it."
+        "description": "With reveal_draw: ids erased then — the stub the corrected script replaces."
        },
        "gaps": {
         "anyOf": [
@@ -5087,7 +5537,7 @@
          "keep",
          "clear"
         ],
-        "description": "The check's own slider, number line or cards after the answer: clear (leave) or keep. Default: a slider leaves; a scale or cards leave when the page goes on explaining."
+        "description": "The check's own slider, number line or cards after the answer: clear (leave) or keep. Default: a slider leaves; a scale or cards leave when the page goes on explaining; decide cards leave as each branch starts; a poll's buttons stay (clear erases them)."
        },
        "stage": {
         "const": "own",
@@ -5195,9 +5645,11 @@
         "enum": [
          "direction",
          "shape",
-         "size"
+         "size",
+         "number",
+         "expr"
         ],
-        "description": "Market guess (with `on` a supply or demand curve): what right means — direction, shape (default) or size."
+        "description": "Curve guess: direction, shape (default), size. Typed answer: number or expr."
        },
        "others": {
         "type": "array",
@@ -5210,7 +5662,7 @@
         "type": "number",
         "minimum": 0.6,
         "maximum": 2,
-        "description": "Formula tiles' size (default: grows with the formula)."
+        "description": "Formula tiles' size factor (default: the formula's size / 28, from 1 to 1.75 — a formula at the default size 28 gets size-1 tiles, small on a large canvas; 1.4–1.6 reads well there). In the reveal a wrong tile stands under its box, or beside the formula when more of the formula is under the box (a numerator)."
        },
        "estimate": {
         "type": "object",
@@ -5463,7 +5915,7 @@
       "additionalProperties": false
      },
      "write": {
-      "description": "Book only: a block of Markdown written into the text pane as the paired speak starts. A string, or {id, text, temp}: id names it for highlight/erase/point; temp = a scratch note, gone before the next block.",
+      "description": "Book only: a block of Markdown written into the text pane as the paired speak starts. A string, or {id, text, temp}: id names it for highlight/erase/point; temp = a scratch note, gone before the next block. `::: code <id>` … `:::` sets that code element's own script in the text (its lines: a caption); its <id>_line_N / <id>_mark_K (and <id>_err_line of a script meant to fail) are then the column's, its output stays on the figure; show: \"none\" makes it a listing that never runs. `::: notebook` with lines `cell <id>` (words between: a caption) is a notebook: each cell's code with its output under it, nothing on the figure; draw <id>_line_N types a line, <id>_out runs it, <id> shows it whole; highlight <id>_out with a part marks the printout. `code` in the prose is inline code.",
       "oneOf": [
        {
         "type": "string"
@@ -5479,6 +5931,13 @@
          },
          "temp": {
           "type": "boolean"
+         },
+         "colors": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string"
+          },
+          "description": "TeX snippet → colour for its formulas"
          }
         },
         "required": [
@@ -5496,6 +5955,29 @@
        "both"
       ],
       "description": "Book only: give the book to one pane, or share it again."
+     },
+     "freeze": {
+      "description": "Book only: a still copy of the figure as it stands, kept in the text column. true, or {caption, id} (id: for highlight/erase/point).",
+      "oneOf": [
+       {
+        "type": "boolean",
+        "enum": [
+         true
+        ]
+       },
+       {
+        "type": "object",
+        "properties": {
+         "caption": {
+          "type": "string"
+         },
+         "id": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
      },
      "card": {
       "type": "object",
@@ -5742,6 +6224,45 @@
          "maxItems": 2
         },
         "description": "Waypoint offsets from the element's starting position (same units as by); the last waypoint is the final offset. Use instead of by for curved or multi-leg motion."
+       },
+       "flow": {
+        "type": "object",
+        "description": "Follow a 2-D FLOW (a phase portrait, a dynamic system): the target rides the field dx/dt = dx, dy/dt = dy (expressions in x, y and the vars) for t time units, from where it stands (or `from`), domain units — integrated into the move's path, so trail: true draws the trajectory. E.g. {\"target\": \"dot\", \"flow\": {\"dx\": \"y\", \"dy\": \"-x\", \"t\": 3.14}, \"duration\": 3, \"trail\": true}. Give `from` when an earlier move used `to`.",
+        "properties": {
+         "dx": {
+          "type": "string",
+          "description": "dx/dt in x, y and the vars."
+         },
+         "dy": {
+          "type": "string",
+          "description": "dy/dt in x, y and the vars."
+         },
+         "t": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "How long to follow it, in the field's time units (default 1); the move's duration is the seconds it takes on screen."
+         },
+         "from": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "The start [x, y], domain units (default: where the target stands)."
+         },
+         "steps": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 240,
+          "description": "Waypoints (default 60)."
+         }
+        },
+        "required": [
+         "dx",
+         "dy"
+        ],
+        "additionalProperties": false
        },
        "to": {
         "allOf": [
@@ -6276,7 +6797,7 @@
      "animate": {
       "type": "object",
       "additionalProperties": true,
-      "description": "Smoothly animate NUMERIC template params to these target values while the paired speak lands. Keys are dot paths into params (e.g. {\"demand_shift.amount\": 25} or {\"azimuth\": 240}); the whole figure re-computes every frame, so intersections, guides, and regions move honestly. Always write the STARTING value explicitly in params (e.g. demand_shift: {amount: 0}). Only for template specs. A data template's stage param is the canonical target ({\"stage\": 1}); array entries address as values.2. \"box\" may instead be a region name — {\"animate\": {\"box\": \"right\"}} shrinks the figure into that half over the beat; write the starting \"box\" (e.g. \"full\") in params."
+      "description": "Smoothly animate NUMERIC template params to these target values while the paired speak lands. Keys are dot paths into params (e.g. {\"demand_shift.amount\": 25} or {\"azimuth\": 240}); the whole figure re-computes every frame, so intersections, guides, and regions move honestly. Always write the STARTING value explicitly in params (e.g. demand_shift: {amount: 0}). Only for template specs. A data template's stage param is the canonical target ({\"stage\": 1}); array entries address as values.2. \"box\" may instead be a region name or {x,y,w,h} — {\"animate\": {\"box\": \"right\"}} shrinks the figure into that half over the beat; write the starting \"box\" (e.g. \"full\") in params."
      },
      "duration": {
       "type": "number",
@@ -6298,7 +6819,7 @@
         "$ref": "#/$defs/ghost"
        }
       ],
-      "description": "With animate: ghost of the figure at this boundary — KEEP a faded copy of the original where it is while this plays: true keeps every target at 0.3, [\"id\", …] keeps those, {\"of\": […], \"opacity\": 0.2} sets the shade. The copy is an element <id>_ghost you can erase or fade later — a pieces id ghosts every piece: kake_1_ghost, kake_2_ghost, … Default: nothing is kept."
+      "description": "With animate: ghost of the figure at this boundary (true: its lines and shapes, not its words — {\"labels\": true} keeps those too; {\"dash\": true} draws the copy dashed) — KEEP a faded copy of the original where it is while this plays: true keeps every target at 0.3, [\"id\", …] keeps those, {\"of\": […], \"opacity\": 0.2} sets the shade. The copy is an element <id>_ghost you can erase or fade later — a pieces id ghosts every piece: kake_1_ghost, kake_2_ghost, … Default: nothing is kept."
      },
      "trail": {
       "type": "object",

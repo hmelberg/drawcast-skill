@@ -55,6 +55,56 @@ Parameter schema:
    "type": "boolean",
    "description": "Shade the pure-strategy Nash equilibrium cell(s), computed by a best-response check (default true)."
   },
+  "underlines": {
+   "oneOf": [
+    {
+     "type": "boolean"
+    },
+    {
+     "type": "string",
+     "enum": [
+      "apart"
+     ]
+    }
+   ],
+   "description": "The best-reply underlines: true (default) inside each cell; false draws none (an ask that must not give the answer away); \"apart\" makes each its own element, ul_row_r_c / ul_col_r_c, to draw on the line that explains it."
+  },
+  "font_size": {
+   "type": "number",
+   "minimum": 16,
+   "maximum": 72,
+   "description": "The payoff numbers' size (32 by default; in a box it grows with the grid)."
+  },
+  "label_size": {
+   "type": "number",
+   "minimum": 14,
+   "maximum": 40,
+   "description": "The strategy names' size (22 by default; the players' names are 2 larger)."
+  },
+  "box": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+   ],
+   "description": "Where the matrix goes (lower-left corner, width, height; or a region name: left, right, full…). The grid fills it and the numbers grow with the grid. Default: a 460 × 300 grid in the middle."
+  },
   "title": {
    "type": "string"
   }
@@ -62,7 +112,8 @@ Parameter schema:
 }
 Element ids your commands can reference:
 - grid: the 2x2 grid lines
-- cell_0_0 / cell_0_1 / cell_1_0 / cell_1_1: each cell (a group holding its payoff text and any best-response underline strokes)
+- cell_0_0 / cell_0_1 / cell_1_0 / cell_1_1: each cell (a group holding its two payoff numbers and comma, and its best-reply underlines unless underlines is false or "apart")
+- ul_row_<r>_<c> / ul_col_<r>_<c>: with underlines "apart", the row player's / column player's best-reply underline in cell r,c (present only where that payoff is a best reply)
 - nash_<r>_<c>: shaded region behind a pure-strategy Nash equilibrium cell, present only for such cells when highlight_equilibrium
 - row_label_0 / row_label_1: the row strategy names
 - col_label_0 / col_label_1: the column strategy names

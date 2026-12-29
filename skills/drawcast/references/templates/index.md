@@ -2,7 +2,7 @@
 
 # The templates
 
-102 ready templates. A template draws an exact, good-looking figure from a few
+103 ready templates. A template draws an exact, good-looking figure from a few
 `params` and names its parts, so your commands can draw, highlight and
 animate them. Use one when it can tell THIS story (`template: <id>` +
 `params:`); otherwise build the figure freehand from elements (`rule-card.md`).
@@ -87,6 +87,8 @@ can do with it while paused — plan an explore beat around it.
 - **firm_cost_curves**: A firm's short-run cost curves — marginal cost (MC), average total cost (ATC), average variable cost (AVC) — computed from fixed reference expressions, with either a price-taking competitive firm's horizontal price line and profit-maximizing quantity (where P = MC), or a monopolist's downward demand and marginal-revenue curves with its profit-maximizing quantity (where MR = MC) and, on request, the deadweight-loss triangle versus the competitive outcome. Choose this scene for ANY request about marginal cost, average total cost, average variable cost, marginal revenue, a firm's profit-maximizing quantity, perfect competition, monopoly pricing, or monopoly deadweight loss.
 - **payoff_matrix**: A 2x2 game-theory payoff matrix: each cell shows both players' payoffs as "row, col", with best-response payoffs underlined per column (the row player's) and per row (the column player's) — the classic underlining method — and, by default, the pure-strategy Nash equilibrium cell(s) shaded, computed by checking that both payoffs are mutual best responses. Choose this scene for ANY request about game theory, a payoff matrix, the prisoner's dilemma, Nash equilibrium, a dominant strategy, best response, or any two-player simultaneous-move game.
 - **game_tree**: An extensive-form game tree: the first mover at the root, actions as labeled branches, either payoff pairs "(a, b)" at the leaves or a second-mover node with its own branches (up to three levels, three actions per node), plus optional backward-induction solving that highlights each player's best reply and boxes the subgame-perfect outcome. Choose this scene for ANY request about sequential games, extensive form, game trees, backward induction, subgame-perfect equilibrium, credible or non-credible threats, or first-mover advantage.
+- **edgeworth_box**: An Edgeworth box (2026-11-09, econ course round 2): two people share fixed totals of two goods. Choose this scene for ANY request about an Edgeworth box, gains from trade between two people, Pareto improvement or efficiency in exchange, the contract curve, or the first welfare theorem.
+  Viewer can: Drag the allocation point: both people's indifference curves through it follow, and you can see whether it lies in the lens (better for both than the endowment) and on the contract curve.
 
 ## Evidence & epidemiology
 

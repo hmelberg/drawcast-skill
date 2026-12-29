@@ -105,7 +105,7 @@ class Harness:
         if n <= 0:
             return []
         lib = exlib.Library(self.p.skill, rated_root=self.s.get("examples_from"))
-        picked = lib.pick(tid, request, n, exclude_request=request)
+        picked = lib.pick(tid, request, n, exclude_request=request, genre=self.s.get("genre"))
         for e in picked:
             self.say("   example: %s — %s" % (e["source"], e["title"]))
         return picked
@@ -134,6 +134,11 @@ class Harness:
         if instructions:
             extra = "\n\nThe author asked for these changes, in this order (later ones win):\n" + "\n".join(
                 "%d. %s" % (i + 1, s) for i, s in enumerate(instructions))
+        carry = getattr(self.p, "carry", None)
+        if carry and carry.get("example"):
+            extra += ("\n\nThis page continues a drawcast: its `example` is the SAME running example as the earlier "
+                      "pages (%s), the same people, place and numbers, taken to what this page shows."
+                      % carry["example"])
         prompt = (
             "A drawcast is a short narrated teaching figure: a voice explains while a figure is drawn.\n\n"
             "The drawcast is for: %s%s%s%s\n\n"
@@ -198,12 +203,18 @@ class Harness:
             "- means: a few words.\n"
             "Give 2 to 10 quantities: the inputs and the results the story says. If the story has no numbers "
             "at all, give none." % story(spine))
+        carried = [q for q in ((getattr(self.p, "carry", None) or {}).get("quantities") or []) if q.get("name")]
+        if carried:
+            prompt += ("\n\nThe earlier pages set these; use them by these names, unchanged, and add only what this "
+                       "page needs:\n" + "\n".join("- %s = %s (%s)" % (q["name"], q["formula"], q.get("means") or "")
+                                                      for q in carried))
         qs = []
         for attempt in range(self.max_retries + 1):
             ans = self.ask("scenario", self.planner(), prompt + self.feedback(feedback), self.SCENARIO_FORMAT, 0.3)
             raw = ans.get("quantities") if isinstance(ans, dict) else None
+            raw = keep_carried(raw if isinstance(raw, list) else [], carried)
             try:
-                qs = nums.evaluate(raw if isinstance(raw, list) else [])
+                qs = nums.evaluate(raw)
                 break
             except nums.NumberError as e:
                 feedback = [str(e)]
@@ -880,6 +891,16 @@ def fit_market(params):
 
 
 # ---- helpers ------------------------------------------------------------------------------------
+
+def keep_carried(raw, carried):
+    """The page's quantities with the earlier pages' kept: a carried name keeps its formula (a page cannot move
+    the running example's numbers), and the carried ones it leaves out come first, so its formulas can use them."""
+    by = {q["name"]: q for q in carried}
+    out = [dict(q, formula=by[q.get("name")]["formula"]) if isinstance(q, dict) and q.get("name") in by else q
+           for q in raw]
+    have = {q.get("name") for q in out if isinstance(q, dict)}
+    return [dict(q) for q in carried if q["name"] not in have] + out
+
 
 def story(spine):
     return "\n".join("- %s: %s" % (k, spine.get(k, "")) for k in ("title", "question", "example", "insight"))

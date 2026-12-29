@@ -34,7 +34,10 @@ keys and values (`draw: [eq]`). When a field's exact shape matters, search
    code element (`"pane": "controls"`).
 2. **Tier 2** (semantic elements): `axes`, `curve` (qualitative, `expr` in x,
    or parametric `x_expr`/`y_expr`/`t_from`/`t_to`), `point` (incl. on a
-   curve: `at: {"x": 3, "on": "wave"}`, or an intersection), `arrow`,
+   curve: `at: {"x": 3, "on": "wave"}`, or an intersection
+   `at: {"intersection_of": ["a", "b"]}` — parametric curves too; which
+   crossing: `"nth": 2` (along the first curve), `"near": [x, y]` or
+   `"near_x": 80`), `arrow`,
    `label` (ALWAYS `attach_to` + `side`), `region` (between curves; `x_from`/
    `x_to`, may be `{"ref": "eq"}`), `node`, `edge`, `annotation`, `sector`,
    `arc`, `polygon` (`points` or `sides`+`radius`), `pieces` (`of: sectors |
@@ -45,16 +48,46 @@ keys and values (`draw: [eq]`). When a field's exact shape matters, search
    `what` length/width/height/area/perimeter; `label: "b = {value}"`; its
    number is `label_<id>`), `ellipse`, `line` (`through`, `slope`/`angle`).
    `domain: {"x": [..], "y": [..]}` when curves live in real units.
+   More charts: `plots: {"p2": {"x": [..], "y": [..], "place": "below"}}` (or
+   `beside`/`above`, `share`, `box`) and `"on": "p2"` on its axes, curves,
+   points (a point/region/tangent on a p2 curve follows it). Named ticks
+   `{"at": "Qs", "label": "Q*"}`; upright line: curve `x_equals: "Qs"` (drag
+   it like a curve); `tangent` (`of`, `at`: point id or x, `half_length`,
+   `label: true | "slope {slope:1}"`). Curves and fills clip to their plot
+   (`clip: false` on a plot to let them run). A label's `keep_side: true`.
 3. **Tier 3 raw** (`path`, `text`, `shape`): only what tier 2 cannot say;
    font ≥ 18.
 
 ## Vars and live numbers
 
 - `"vars": {"f": 1}` — read by `expr`, by `bind` (`"bind": {"end": "30 + 60*f",
-  "at.x": "t"}`, dot paths), and by text as `{f}`, `{f:2}`, `{f:0,}`.
+  "at.x": "t"}`, dot paths), and by text as `{f}`, `{f:2}`, `{f:0,}` (thousands),
+  `{f:3s}` (3 significant digits), `{f:w}` / `{f:1w}` ("60 million", "1.5 billion"),
+  `{f:2t}` (up to 2 decimals, trailing zeros dropped: 5, 1.25, 6 from one token);
+  `,` groups thousands after any of them (`{f:2t,}` → -1,234.5); a `+` first
+  always shows the sign (`{d:+1t}` → +9, −9, 0; `${d:+0}` → +$5, −$5).
+- A point the layout finds is readable as `{E.x}`, `{E.y}` (with any format:
+  `{E.x:1}`) — an intersection or a point `on` a curve — so a readout follows
+  a crossing with no fitted formula (drawn text and `math` only, not the
+  column's `{=…}` nor a `bind`).
+  A bound `style.opacity` fades only its own element: a bar's value text
+  is its own element — bind the same expression on it too.
+- Words that follow the vars: ONE text with `"switch": [{"if": "p*B > C",
+  "text": "Vote", "color": "green"}]` (its own `text` when no case holds;
+  > < >= <= == !=) — never two stacked texts with bound opacity.
+- A point the viewer drags along its curve: `{"type": "point", "at": {"x": 3,
+  "on": "c"}, "bind": {"at.x": "a"}, "drag": "a"}` with `a` a var with min and
+  max; a text `{a:1}` is its live readout. A curve linear in a var takes
+  `"drag": "a"` too (`a - b*x`: the viewer pulls the line itself). An
+  `explore` naming `a` (or nothing) hands it over: ringed, the hand cursor,
+  no tray. Say "drag" only for a handle, and say what to grab and which way
+  ("grab the demand line and pull it up"); a var on a slider is "slide".
+  A `bind` through a computed var still makes a handle (`"at.x": "Tf"`, Tf
+  an `expr` of r, with `"drag": "r"`). `"step": 1` in a var's object keeps
+  every drag and slider to whole units.
 - With a var named `t` or `q`, curves must be written in `x` (else the
   alias is the var: a flat line).
-- Var shapes: `{"value": 0.035, "min": 0, "max": 0.1}`, `{"value": 10,
+- Var shapes: `{"value": 0.035, "min": 0, "max": 0.1, "step": 0.005}`, `{"value": 10,
   "fixed": true}`, `{"expr": "B/(1+r)^t"}` (computed).
 - A `{r}` inside a `math` tex is LIVE: paused, the viewer drags or types it
   and everything reading it follows. Inside `\frac{}`/`^{}` braces double:
@@ -94,7 +127,15 @@ keys and values (`draw: [eq]`). When a field's exact shape matters, search
   `town_sick` names the sick, `{town.sick}` writes the count.
 - Formula: `math` with `tex` (write `\frac`, not `\dfrac`; leave `size` out;
   a headline formula may take 34); a curve's own equation is a `label` with
-  `tex`. `"colors": {"x": "#2f6b8f"}` colours a TeX snippet everywhere.
+  `tex`. `"colors": {"x": "#2f6b8f"}` colours a TeX snippet everywhere; the
+  longer key wins when it is the same symbol with a script, prime or accent
+  (`s^*` over `s`, `P^*` over `P`, `Q_d` over `Q`), and its scripts take it
+  too (with `"Q_t"` keyed the t of Q_t is Q_t's colour; without, t's own).
+- TeX on a quiz/ask card (`$Q^*$`) sits beside money: a `$` opens a formula
+  only if what follows it up to the next `$` does not start with a digit,
+  a space, or a sign and a digit (`$-x$` is a formula, `$-5` money), and is
+  not a live `{name}` — so "$a$ from $1,300 to $1,100"
+  and "$P^*$ is $900" need no money in words.
 - At most ONE `image` (history: up to two at once, pinned by `file` + `meta` after looking): `of: "<Wikimedia Commons title>"`, or a picture the
   user gave (`url`, `look: "screen"`, `regions` as boxes you can see — never `regions: auto`).
 - A `seed` group (from the request) is a shape to take apart; for a thing the
@@ -126,7 +167,9 @@ keys and values (`draw: [eq]`). When a field's exact shape matters, search
   themselves — never split them to speed up.
 - Scaffolding (axes, grids, boards) drawn plain and brisk, no speak — except
   the opening line may ride it. `speak`+`draw` marks what matters.
-- Unmentioned elements draw at the end; mention everything in order.
+- Unmentioned elements draw at the end; mention everything in order (a
+  hidden one is mentioned; supply_demand's both-shift E′ stays off when
+  the cast draws its own point there).
 - Opening: a `card` heading (few words or no speak), then the first real ink
   within seconds with the opening line ON it, saying what question the
   drawcast answers. No standalone speak before the first drawing. The spec's
@@ -153,10 +196,15 @@ keys and values (`draw: [eq]`). When a field's exact shape matters, search
   only where the meaning is — about one narrated gesture per two or three
   beats.
 - Currency: $ unless the request uses another.
-- End on purpose: draw the threads together in fresh words, landing on the
-  insight (the camera back on the whole figure); a `quiz` after it when there is an
-  honest check; then one short closing line (back to the opening question
-  or picture, or a look forward), never the quiz card as the last word.
+- End on purpose, never on the quiz card. A short piece: draw the threads
+  together in fresh words, landing on the insight (the camera back on the
+  whole figure); a `quiz` after it when there is an honest check; then one
+  short closing line (back to the opening, or forward). A lecture-length
+  piece (25+ spoken lines) recaps AFTER its last question: `takeaways` (two
+  or three cues) on a cleared page while the voice draws the threads
+  together in fresh words, one line on why it matters or what the viewer can
+  now do, one line that closes — three to five lines, never a formula
+  repeated across lectures.
 - A longer piece maps its route early in one line ("Three things broke at
   once: the war, the bread, the army."). Say what you will say, say it, say
   what you said — new words each time; skip it for a short figure, a quiz
@@ -168,7 +216,11 @@ Attention (nothing changes):
 - `highlight`: `{"highlight": {"target": [..]}}` — held for the sentence;
   default glow suits the target; `effect`: `circle`, `underline`, `pulse`,
   `box` (a group target gets one circle/box round the whole); `part`
-  narrows it to a TeX term or phrase. On a picture: a soft
+  narrows it to a TeX term or phrase. A whole output pane, a text of 3+
+  rows or 3+ adjacent rows named together get ONE ring round the block by
+  default, not a band per row. One line on a dense pane (more than ~10
+  lines): `circle` or `point` (gesture circle) rather than the band (lint
+  `highlight-dense`). On a picture: a soft
   light; several places = stops in one sentence; `"lift": true` starts fresh;
   `"effect": "magnify"` enlarges a small part where it stands. A painting
   cast: one narrator, the picture at once, its title
@@ -214,7 +266,11 @@ Change the figure:
   "note": "halve both sides"}]`, then one `{"step": "eq", "speak": …}` per
   line (`eq_2`, `eq_3`, notes `eq_3_note`); `in_place: true` rewrites.
 - `copy` (`as`), `keep`/ghost (`<id>_ghost`; also `"ghost": true` on move,
-  arrange, flip, morph, animate).
+  arrange, flip, morph, animate — a command field beside the verb,
+  `{"animate": {..}, "ghost": true}`, never inside `animate`). An
+  animate's `ghost: true` copies lines and shapes, not labels or live text
+  (`{"labels": true}` keeps them; `["demand_curve"]` names exactly what);
+  `{"dash": true}` draws the copy dashed so it shows under its source.
 - `animate`: numeric params or vars, smoothly, with the speak:
   `{"animate": {"demand_shift.amount": 25}, "duration": 3}` — the whole
   figure recomputes. Always write the starting value in params. Single array
@@ -223,11 +279,13 @@ Change the figure:
   as on move. On supply/demand, slope is `elasticity`, not `steepness`.
 
 Appear and leave:
-- `show` / `hide` (instant), `erase` (reverse hand-drawn).
+- `show` / `hide` (instant), `erase` (reverse hand-drawn). A template label
+  hidden before its part is drawn stays off until a draw/show names it.
 - `clear: {"keep": [..]}` — only for a real act change; `keep` must list
   EVERYTHING still needed.
 - `scratch` element: `work: ["words", {"tex": ".."}]`; left middle by
-  default, x/y = its CENTRE, or `at: {"place": "top_right"}`; `font_size`
+  default, x/y = its CENTRE, or `at: {"place": "top_right"}`,
+  `at: {"percent": [75, 60]}`, `at: {"data": [x, y]}` (the cast's domain); `font_size`
   (default 24); expands to `<id>_box`, `<id>_line_1…`;
   draw box + line 1, then a line per beat; park or erase after.
 - `card`: `{"card": {"title": ".."}}` the opening heading (stays;
@@ -241,17 +299,35 @@ Steer:
   viewer — `params` OPENS THE TRAY with those sliders (avoid when the figure
   itself can be played on) (`code`, or nothing on a playable figure, or `activity` + `store`);
   on a controls script it first demos the knobs (`play`).
+  The invitation is the explore's OWN `speak` (what to do, what to watch);
+  `"watch": ".."` is its line for someone not playing, said while each var
+  named in `params` with min/max sweeps max, min, back (`play` plans it,
+  `play: false` none; `"watch_end": 5` ends it at 5, and the cast goes on
+  from 5, played or watched). `"highlight": [{"target": "cost", "cue": 0.4}]`
+  in the explore lights what its own line names, at that cue (figure ids).
+  The first line after says what the viewer should have
+  seen — never a quiz, ask or second explore straight after (a viewer told
+  to try something must be able to, or see it done).
+  `params` may name a cast var with min and max — its slider reads the
+  var's `label` (`"vars": {"prem": {"value": 800, "min": 0, "max": 2000,
+  "label": "Premium ($)"}}`). A template's numbers can follow a var:
+  `"bind_params": {"values.1": "prem/10"}` beside `params` (live bars).
 - `run`: `{"run": {"code": "sim", "values": {"beta": {"from": 0.1, "to":
   0.9, "steps": 5}}}}` walks a script's knobs under the speak (≤ 20 steps;
-  `smooth: false` for jumps).
+  `smooth: false` for jumps). A knob the run does not name stays where the
+  last run left it; an explore's demo starts and ends there too.
+  `control_size` (12–40) on a `pane: controls` script sizes its knobs.
 
 Ask:
 - `quiz`: `question`, 2–4 short `choices`, `correct` (1-based), `right` (the
   answer AND reason, never praise), `wrong` (a hint, spoken before the
   reveal, never the answer; omit if nothing to add), `intro` (never a
   separate speak), `wrong_goto`/`right_goto`, `store`, `required` only on
-  request. After the reveal, never before the ink exists. `{score}`,
+  request. After the reveal, never before the ink exists — or `judge: false`
+  (no `correct`): an unjudged guess, `right` said after any choice. `{score}`,
   `{score_total}`, `{_answers.N}` (`.ok`, `.secs`), `{_answers.last}`.
+  Who reads a question: `voice` on the COMMAND, beside `quiz`/`ask`
+  (`{"quiz": {..}, "voice": "b"}`), never inside them.
 - `ask`: typed `answer` (+ `retry`, `reveal`), or `store` + REQUIRED
   `default` to collect; `widget: "click"` (answer = element id), `"piano"`
   (sharp notation), `"chess"` (`Qxf7#` or `h5f7`; any mate counts), `"connect"`
@@ -260,6 +336,18 @@ Ask:
   plies_shown are the solution, the viewer plays, the board replies; `hints`
   (theme, then piece), `themes`. Several puzzles: board `positions` +
   animate `position_shown` (with `plies_shown: 0`).
+- `ask` + `code: <code element>` — the viewer WRITES the script: the
+  pane's editor opens on it (Run tries, Check judges; `expect` stdout /
+  a variable / `figure` with `answer "1"`). Make it easier with
+  `stub: "<drawn script with a start on the answer>"` (the editor opens
+  on it; the caret lands at the end of the first line that differs, or
+  selects it when it is a comment like `// skriv linjen her`) and
+  `hints: [..]` (the first comes with the first wrong Check, the next on
+  each later one, the Tips/Hint button shows the next on request).
+  Have the CORRECTED script appear while `right` is said — on a right
+  answer, the last miss and Skip alike — with `reveal_erase: [stub ids]`
+  and `reveal_draw: [fixed, fixed_line_1, …, fixed_out]` on the ask (the
+  editor closes first), instead of separate erase/draw steps after it.
 - `ask` + `on` — a GUESS on the figure before the reveal: `on: bar_2` (drag
   a bar), `line_1` + `from` (draw the rest), `slice_1` (pie edge),
   `crowd_sick` (population count), a `scale` element's id (click the line;
@@ -276,7 +364,9 @@ Ask:
   Leave the cards' `size` out: they grow into the room themselves.
   `along: <scale>` + `{text, value}` = place on a line; `{text, match}` =
   match; `compare` + `{text, value}` = higher or lower; `options`
-  `[{text, goto, best?}]` + `then` = decide (branches are labels ahead).
+  `[{text, goto, best?}]` + `then` = decide (branches are labels ahead;
+  the cards leave as each branch starts — no erase needed; `after: "keep"`
+  keeps them). A poll's buttons stay; `after: "clear"` erases them.
   The guess stays; the truth is drawn beside it (`reveal_style: "morph"`
   for the old glide). Rank cards slide into the true order (a faint
   "yours" row stays). A sort, deck or select lets the viewer place every
@@ -328,8 +418,8 @@ Ask:
   viewer's tile stands under the box with ✗, the truth in the box.
 - Move the curve (`supply_demand`; tax/shift at `amount: 0` in params from
   the start): `on: supply_curve` or `demand_curve` (one per question),
-  `predict: true`, `check` left out (shape), `size` when the amount is
-  named, `direction` only for a vague change; right before the animate that
+  `predict: true`, `check` left out (shape), `check: "size"` when the
+  amount is named, `check: "direction"` only for a vague change; right before the animate that
   moves it; "Not quite. {t.why}" explains a miss.
 
 ## Elements with more than the schema

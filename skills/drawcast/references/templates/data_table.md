@@ -74,8 +74,12 @@ Parameter schema:
   "font_size": {
    "type": "number",
    "minimum": 12,
-   "maximum": 30,
+   "maximum": 48,
    "description": "Cell text size (default 20)."
+  },
+  "fill": {
+   "type": "boolean",
+   "description": "true: the text as large as the box allows (up to 48) — every row and the widest cell fit; font_size is then ignored. For a short table given a large box. Default false."
   },
   "box": {
    "type": "object",

@@ -18,6 +18,41 @@ Parameter schema:
    "type": "boolean",
    "description": "Concave, bowed-out frontier from increasing opportunity cost (default true); false draws a straight-line frontier (constant opportunity cost)."
   },
+  "x_max": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "Numeric axes: the frontier's x-intercept in real units (most of good X), written at the axis; set with y_max."
+  },
+  "y_max": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "The frontier's y-intercept in real units (most of good Y)."
+  },
+  "frontier_label": {
+   "type": "string",
+   "description": "Words on the frontier (a producer: \"Ann\"); none by default."
+  },
+  "second_frontier": {
+   "type": "object",
+   "description": "A second, STRAIGHT frontier (two producers, trade): its own intercepts in the same units (needs x_max/y_max), drawn as frontier_2.",
+   "properties": {
+    "x_max": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "y_max": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "label": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "x_max",
+    "y_max"
+   ]
+  },
   "points": {
    "type": "array",
    "items": {
@@ -26,6 +61,13 @@ Parameter schema:
      "x_share": {
       "type": "number",
       "description": "0-1: how far along the frontier, from the y-intercept (0) to the x-intercept (1), this point's direction from the origin is taken from."
+     },
+     "x": {
+      "type": "number",
+      "description": "With x_max/y_max: the point at (x, y) in real units instead (a consumption point outside after trade)."
+     },
+     "y": {
+      "type": "number"
      },
      "label": {
       "type": "string"
@@ -41,7 +83,6 @@ Parameter schema:
      }
     },
     "required": [
-     "x_share",
      "label"
     ]
    },
@@ -81,9 +122,15 @@ Element ids your commands can reference:
 - label_ic_1 / label_ic_2 / label_ic_3: each drawn curve's label
 - optimum: dot where the highest attainable indifference curve touches the frontier, present when indifference_curves > 0
 - optimum_label: the optimum's label
+- axes__x_end / axes__y_end: with x_max/y_max, the intercepts' numbers (and ticks) on the axes, drawn with them
+- label_frontier: the frontier's words (frontier_label)
+- frontier_2: the second frontier (second_frontier)
+- label_frontier_2: its words
+- frontier_2_ends: its intercepts' numbers and ticks on the axes
 Examples:
 Request: "Draw a production possibilities frontier for guns and butter." → params: {"good_x":"Guns","good_y":"Butter"}
 Request: "Show a production possibilities frontier with an unattainable combination of healthcare and education." → params: {"good_x":"Healthcare","good_y":"Education","points":[{"x_share":0.5,"label":"Unattainable mix","kind":"unattainable"}]}
 Request: "Add indifference curves to the PPF and show which point society actually chooses." → params: {"good_x":"Healthcare","good_y":"Everything else","indifference_curves":3,"optimum_at":0.45}
+Request: "Two producers with different opportunity costs: Ann makes 40 fish or 20 coconuts a day, Bo 10 fish or 30 coconuts." → params: {"good_x":"Fish","good_y":"Coconuts","bowed":false,"shade_attainable":false,"x_max":40,"y_max":20,"frontier_label":"Ann","second_frontier":{"x_max":10,"y_max":30,"label":"Bo"},"points":[{"x":25,"y":15,"label":"After trade","kind":"unattainable"}]}
 
 In YAML: `template: ppf` and `params:` per the schema above; commands name the element ids above.

@@ -22,7 +22,7 @@ You deliver a **link** that plays it: `https://www.drawcast.app/#cast=<data>`.
 |---|---|
 | Every drawcast, before writing the storyline | `references/storyline.md` (the storyline rules and how to stage them) |
 | Every drawcast, before writing YAML | `references/rule-card.md` (every rule the renderer depends on, short) |
-| Choosing a figure | `references/templates/index.md` (102 ready templates, one line each); then the chosen one's `references/templates/<id>.md` (its params and element ids) |
+| Choosing a figure | `references/templates/index.md` (103 ready templates, one line each); then the chosen one's `references/templates/<id>.md` (its params and element ids) |
 | Seeing a whole drawcast | one or two of `references/examples/*.yaml` closest in kind (table below) |
 | An exact field of an element or command | `references/schema.json` (search it for the field or type name) |
 | A verb's full behaviour, an edge case | `references/compiler.md` (the long form of the rule card) |

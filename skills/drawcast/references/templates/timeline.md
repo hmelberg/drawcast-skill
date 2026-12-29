@@ -9,6 +9,12 @@ Parameter schema:
   "title": {
    "type": "string"
   },
+  "label_size": {
+   "type": "number",
+   "minimum": 16,
+   "maximum": 40,
+   "description": "The events' names' size (default 25, emphasized 27); dates and sublabels follow at 0.75× (never under the readable floor). Larger names take more room: a crowded line shows fewer at once."
+  },
   "scale": {
    "enum": [
     "linear",
